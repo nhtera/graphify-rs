@@ -1,0 +1,192 @@
+# graphify-rs
+
+Blazing-fast knowledge graph builder — Rust port of [Graphify](https://github.com/safishamsi/graphify), inspired by Andrej Karpathy's LLM Knowledge Base workflow.
+
+Build, query, and visualize knowledge graphs from **code, documents, papers, and images**. Single static binary, zero Python dependency.
+
+## Features
+
+- **Fast & memory-efficient** — handles 10,000+ files, targets < 150MB RAM
+- **Single binary** — zero runtime dependencies
+- **8 CLI commands** — build, add, query, report, watch, spec, lint, export
+- **Honest AI** — every edge tagged EXTRACTED / INFERRED / AMBIGUOUS with confidence score
+- **Incremental** — only re-processes changed files (mtime + content hash)
+- **Parallel** — Rayon-powered file processing
+- **Multi-format export** — JSON, HTML, Obsidian, GraphML, Neo4j, SVG
+- **Local-first** — privacy-first with local LLM fallback support
+
+## Installation
+
+```bash
+# From source
+cargo install --path .
+
+# Or build directly
+cargo build --release
+```
+
+## Quick Start
+
+```bash
+# Build a knowledge graph from current directory
+graphify-rs build .
+
+# Build with custom output directory
+graphify-rs build ./my-project -o ./output
+
+# Show help
+graphify-rs --help
+```
+
+## Commands
+
+| Command | Description |
+|---------|-------------|
+| `build` | Build knowledge graph from a directory |
+| `add` | Add URL, file, paper, or tweet to the graph |
+| `query` | Ask questions about the knowledge graph |
+| `report` | Generate GRAPH_REPORT.md with god nodes & insights |
+| `watch` | Watch for file changes and rebuild incrementally |
+| `spec` | Ingest graph into a declarative wiki structure |
+| `lint` | Check graph health and find inconsistencies |
+| `export` | Export graph to various formats |
+
+### Build Command
+
+```bash
+graphify-rs build [PATH] [OPTIONS]
+
+Options:
+  -o, --output <DIR>     Output directory [default: ./graph_data]
+  -j, --jobs <N>         Worker threads (auto-detect if omitted)
+      --update           Incremental mode (changed files only)
+      --mode <MODE>      Extraction mode: normal | deep [default: normal]
+      --no-viz           Skip HTML visualization
+  -v, --verbose          Verbose output
+```
+
+### Add Command
+
+```bash
+graphify-rs add <SOURCE> [OPTIONS]
+
+Options:
+  -o, --output <DIR>     Output directory [default: ./graph_data]
+      --author <NAME>    Author attribution
+      --contributor <NAME>  Who added this
+```
+
+### Query Command
+
+```bash
+graphify-rs query <QUESTION> [OPTIONS]
+
+Options:
+  -g, --graph-dir <DIR>  Graph data directory [default: ./graph_data]
+      --dfs              Use DFS traversal instead of BFS
+      --budget <N>       Max token budget [default: 1500]
+```
+
+### Export Command
+
+```bash
+graphify-rs export [OPTIONS]
+
+Options:
+  -g, --graph-dir <DIR>  Graph data directory [default: ./graph_data]
+  -f, --format <FMT>     json | html | obsidian | graphml | neo4j | svg [default: json]
+  -o, --output <PATH>    Output path
+      --neo4j-url <URL>  Neo4j bolt URL for direct push
+```
+
+## Architecture
+
+```
+src/
+├── main.rs              # Entry point, async command dispatch
+├── lib.rs               # Public module re-exports
+├── cli.rs               # Clap derive CLI definition
+├── config.rs            # GlobalConfig (CLI > env > file > defaults)
+├── error.rs             # GraphifyError, ParserError (thiserror)
+├── commands/            # One module per subcommand
+│   ├── build.rs         # File discovery + hashing + graph creation
+│   ├── build_discovery.rs  # File traversal, classification, filtering
+│   ├── add.rs           # URL/file/paper ingestion (planned)
+│   ├── query.rs         # Graph querying (planned)
+│   ├── report.rs        # GRAPH_REPORT.md generation (planned)
+│   ├── watch.rs         # File watcher (planned)
+│   ├── spec.rs          # Wiki ingestion (planned)
+│   ├── lint.rs          # Graph health checks (planned)
+│   └── export.rs        # Multi-format export (planned)
+├── graph/               # Core graph types + KnowledgeGraph wrapper
+│   ├── mod.rs           # KnowledgeGraph (petgraph StableDiGraph)
+│   └── types.rs         # Node, Edge, NodeKind, EdgeKind, Confidence
+├── parser/              # Tree-sitter + format parsers (planned)
+├── llm/                 # LLM integration (planned)
+├── ingest/              # Incremental ingestion engine (planned)
+├── cluster/             # Leiden clustering (planned)
+├── report/              # Report generation logic (planned)
+├── export/              # Export format implementations (planned)
+└── utils/               # Shared utilities (planned)
+```
+
+### Graph Model
+
+- **Directed graph** — `petgraph::StableGraph<Node, Edge, Directed>`
+- **4 node types** — Code, Document, Paper, Image
+- **18 edge types** — structural (Contains, Calls, Imports, Extends, ...) + semantic (Cites, ConceptuallyRelatedTo, ...)
+- **3 confidence levels** — Extracted (1.0), Inferred (0.4-0.9), Ambiguous (0.1-0.3)
+- Stable indices survive node removal
+- Use `neighbors_undirected()` for clustering queries on directed graph
+
+### Configuration
+
+Config file: `./graphify.toml` or `~/.config/graphify-rs/config.toml`
+
+```toml
+output_dir = "./graph_data"
+jobs = 4
+verbose = false
+log_level = "info"
+```
+
+Precedence: CLI args > environment variables > config file > defaults.
+
+Environment variables: `GRAPHIFY_OUTPUT`, `GRAPHIFY_JOBS`.
+
+## Development
+
+```bash
+# Check compilation
+cargo check
+
+# Run tests
+cargo test
+
+# Run with tracing
+RUST_LOG=debug cargo run -- build .
+
+# Build release
+cargo build --release
+```
+
+## Tech Stack
+
+| Crate | Purpose |
+|-------|---------|
+| clap | CLI argument parsing (derive) |
+| petgraph | Core graph data structure |
+| tokio | Async runtime |
+| serde + serde_json | Serialization |
+| thiserror + anyhow | Error handling |
+| walkdir | Recursive file traversal |
+| sha2 | Content hashing (SHA256) |
+| rayon | Parallel processing |
+| tracing | Structured logging |
+| indicatif | Progress bars |
+| reqwest | HTTP client (for URL ingestion) |
+| toml | Config file parsing |
+
+## License
+
+MIT

@@ -1,0 +1,97 @@
+//! Node, Edge, and supporting types for the knowledge graph.
+
+use serde::{Deserialize, Serialize};
+
+/// Kind of node in the knowledge graph.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NodeKind {
+    Code,
+    Document,
+    Paper,
+    Image,
+}
+
+/// Confidence level for edges — how certain is this relationship.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum Confidence {
+    /// Explicitly found in source (import, call, citation). Score = 1.0.
+    Extracted,
+    /// Reasonably deduced by LLM. Score = 0.4–0.9.
+    Inferred,
+    /// Uncertain, flagged for review. Score = 0.1–0.3.
+    Ambiguous,
+}
+
+impl Confidence {
+    /// Default score for this confidence level.
+    pub fn default_score(&self) -> f64 {
+        match self {
+            Confidence::Extracted => 1.0,
+            Confidence::Inferred => 0.7,
+            Confidence::Ambiguous => 0.2,
+        }
+    }
+}
+
+/// Relationship type between nodes.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EdgeKind {
+    // Structural (from AST)
+    Contains,
+    Calls,
+    Imports,
+    ImportsFrom,
+    Implements,
+    Extends,
+    Uses,
+
+    // Semantic (from LLM)
+    Cites,
+    ConceptuallyRelatedTo,
+    SharesDataWith,
+    SemanticallySimilarTo,
+    RationaleFor,
+    ParticipatesIn,
+
+    // General
+    DependsOn,
+    References,
+    Defines,
+    Tests,
+    Documents,
+}
+
+/// A node in the knowledge graph.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Node {
+    /// Unique stable identifier (snake_case, e.g., "main_rs_parse_args").
+    pub id: String,
+    /// Human-readable label.
+    pub label: String,
+    /// Node classification.
+    pub kind: NodeKind,
+    /// Relative path to source file.
+    pub source_file: Option<String>,
+    /// Line number in source (e.g., "L42").
+    pub source_location: Option<String>,
+    /// Community ID assigned by clustering (None until clustered).
+    pub community: Option<u32>,
+}
+
+/// An edge in the knowledge graph.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Edge {
+    /// Relationship type.
+    pub kind: EdgeKind,
+    /// Confidence classification.
+    pub confidence: Confidence,
+    /// Numeric confidence score (0.0–1.0).
+    pub confidence_score: f64,
+    /// Source file where relationship was found.
+    pub source_file: Option<String>,
+    /// Line location in source.
+    pub source_location: Option<String>,
+}

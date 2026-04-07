@@ -1,0 +1,15 @@
+//! CLI command implementations.
+//!
+//! Each command is a separate module with:
+//! - `XxxArgs` struct (clap derive)
+//! - `pub async fn run(args: XxxArgs) -> anyhow::Result<()>`
+
+pub mod add;
+pub mod build;
+pub mod build_discovery;
+pub mod export;
+pub mod lint;
+pub mod query;
+pub mod report;
+pub mod spec;
+pub mod watch;
