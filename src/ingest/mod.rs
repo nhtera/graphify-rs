@@ -3,9 +3,11 @@
 
 pub mod arxiv;
 pub mod cache;
+pub mod docx;
 pub mod pdf;
 pub mod tweet;
 pub mod url;
+pub mod xlsx;
 
 use std::path::Path;
 
@@ -22,11 +24,15 @@ pub enum SourceKind {
     Tweet,
     /// Local PDF file.
     Pdf,
+    /// Local .docx (Word) file.
+    Docx,
+    /// Local .xlsx (Excel) file.
+    Xlsx,
 }
 
 /// Classify a source string into a SourceKind.
 ///
-/// Precedence: arXiv > tweet > local PDF > generic URL > local file.
+/// Precedence: arXiv > tweet > local PDF > local DOCX > local XLSX > generic URL > local file.
 pub fn classify_source(source: &str) -> SourceKind {
     if source.contains("arxiv.org") {
         SourceKind::Arxiv
@@ -34,6 +40,10 @@ pub fn classify_source(source: &str) -> SourceKind {
         SourceKind::Tweet
     } else if source.ends_with(".pdf") && Path::new(source).exists() {
         SourceKind::Pdf
+    } else if source.ends_with(".docx") && Path::new(source).exists() {
+        SourceKind::Docx
+    } else if source.ends_with(".xlsx") && Path::new(source).exists() {
+        SourceKind::Xlsx
     } else if source.starts_with("http://") || source.starts_with("https://") {
         SourceKind::Url
     } else {

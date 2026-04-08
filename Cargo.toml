@@ -72,6 +72,12 @@ urlencoding = "2"
 # File watching
 notify-debouncer-mini = "0.7"
 
+# Document extraction (PDF, DOCX, XLSX)
+pdf-extract = "0.10"
+zip = "2.4"
+quick-xml = "0.37"
+calamine = "0.34"
+
 # AST parsing (tree-sitter)
 tree-sitter = "0.26"
 tree-sitter-rust = "0.24"

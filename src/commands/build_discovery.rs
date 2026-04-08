@@ -120,6 +120,10 @@ pub fn classify_file(path: &Path) -> Option<NodeKind> {
         // Papers
         "pdf" => Some(NodeKind::Paper),
 
+        // Documents (Office)
+        "docx" => Some(NodeKind::Document),
+        "xlsx" => Some(NodeKind::Document),
+
         // Images
         "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" => Some(NodeKind::Image),
 

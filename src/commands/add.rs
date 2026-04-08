@@ -48,6 +48,8 @@ pub async fn run(args: AddArgs) -> anyhow::Result<()> {
         SourceKind::Arxiv => ingest_arxiv(&args.source, &args).await?,
         SourceKind::Tweet => ingest_tweet(&args.source, &args).await?,
         SourceKind::Pdf => ingest_pdf(&args.source, &args)?,
+        SourceKind::Docx => ingest_docx(&args.source, &args)?,
+        SourceKind::Xlsx => ingest_xlsx(&args.source, &args)?,
     };
 
     // Dedup: upsert replaces existing node with same ID.
@@ -228,6 +230,62 @@ fn ingest_pdf(source: &str, args: &AddArgs) -> anyhow::Result<(String, Node)> {
         id: node_id.clone(),
         label,
         kind: NodeKind::Paper,
+        source_file: Some(source.to_string()),
+        source_location: None,
+        community: None,
+        metadata: build_metadata(args, source),
+    };
+
+    Ok((node_id, node))
+}
+
+/// Ingest a .docx (Word) file into the graph.
+fn ingest_docx(source: &str, args: &AddArgs) -> anyhow::Result<(String, Node)> {
+    let path = Path::new(source);
+    if !path.exists() {
+        anyhow::bail!("DOCX not found: {source}");
+    }
+
+    let _text = ingest::docx::extract_docx_text(path)?;
+    let node_id = source_to_node_id(source);
+    let label = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(source)
+        .to_string();
+
+    let node = Node {
+        id: node_id.clone(),
+        label,
+        kind: NodeKind::Document,
+        source_file: Some(source.to_string()),
+        source_location: None,
+        community: None,
+        metadata: build_metadata(args, source),
+    };
+
+    Ok((node_id, node))
+}
+
+/// Ingest an .xlsx (Excel) file into the graph.
+fn ingest_xlsx(source: &str, args: &AddArgs) -> anyhow::Result<(String, Node)> {
+    let path = Path::new(source);
+    if !path.exists() {
+        anyhow::bail!("XLSX not found: {source}");
+    }
+
+    let _text = ingest::xlsx::extract_xlsx_text(path)?;
+    let node_id = source_to_node_id(source);
+    let label = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(source)
+        .to_string();
+
+    let node = Node {
+        id: node_id.clone(),
+        label,
+        kind: NodeKind::Document,
         source_file: Some(source.to_string()),
         source_location: None,
         community: None,

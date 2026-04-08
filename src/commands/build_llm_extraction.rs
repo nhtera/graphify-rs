@@ -5,6 +5,7 @@
 
 use crate::commands::build::FileEntry;
 use crate::graph::{KnowledgeGraph, NodeKind};
+use crate::ingest;
 use crate::llm::client::AnthropicClient;
 use crate::llm::token_tracker::TokenTracker;
 use crate::llm::{ExtractionMode, LlmClient};
@@ -86,14 +87,24 @@ pub(crate) async fn run_llm_extraction(
                 }
             }
             _ => {
-                if let Ok(text) = std::fs::read_to_string(&entry.path) {
-                    client
-                        .extract_text(&text, &source_file, mode)
-                        .await
-                } else {
-                    pb.inc(1);
-                    continue;
-                }
+                // Extract text: use format-specific extractors for binary files,
+                // fall back to read_to_string for plain-text documents.
+                let text = match extract_file_text(&entry.path) {
+                    Ok(t) if !t.is_empty() => t,
+                    Ok(_) => {
+                        tracing::debug!("No extractable text in {source_file}");
+                        pb.inc(1);
+                        continue;
+                    }
+                    Err(e) => {
+                        tracing::warn!("Failed to extract text from {source_file}: {e}");
+                        pb.inc(1);
+                        continue;
+                    }
+                };
+                client
+                    .extract_text(&text, &source_file, mode)
+                    .await
             }
         };
 
@@ -126,6 +137,23 @@ pub(crate) async fn run_llm_extraction(
         nodes_added,
         edges_added,
         token_tracker,
+    }
+}
+
+/// Extract text from a file based on its NodeKind.
+/// Uses format-specific extractors for binary formats (PDF, DOCX, XLSX)
+/// and falls back to plain-text reading for documents.
+fn extract_file_text(path: &std::path::Path) -> anyhow::Result<String> {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    match ext {
+        "pdf" => ingest::pdf::extract_pdf_text(path),
+        "docx" => ingest::docx::extract_docx_text(path),
+        "xlsx" => ingest::xlsx::extract_xlsx_text(path),
+        _ => {
+            // Plain-text documents (md, txt, rst, etc.)
+            let text = std::fs::read_to_string(path)?;
+            Ok(text)
+        }
     }
 }
 
