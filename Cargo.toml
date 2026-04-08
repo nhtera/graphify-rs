@@ -41,8 +41,14 @@ tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
 # Progress bars
 indicatif = "0.18"
 
-# HTTP client (for future LLM + URL ingestion)
+# HTTP client (for LLM + URL ingestion)
 reqwest = { version = "0.13", features = ["json"] }
+
+# Async trait support (LLM client trait)
+async-trait = "0.1"
+
+# Base64 encoding (image data for vision API)
+base64 = "0.22"
 
 # Config file parsing
 toml = "0.8"

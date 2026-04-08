@@ -1,10 +1,13 @@
-//! Build command — file discovery, hashing, AST parsing, and graph construction.
+//! Build command — file discovery, hashing, AST parsing, LLM extraction, and graph construction.
 
 use crate::cluster;
 use crate::commands::build_discovery::discover_files;
+use crate::commands::build_llm_extraction;
 use crate::config::GlobalConfig;
 use crate::graph::{KnowledgeGraph, Node};
 use crate::ingest::cache::{hash_file_contents, IncrementalCache};
+use crate::llm::client::AnthropicClient;
+use crate::llm::ExtractionMode;
 use crate::parser::ParserRegistry;
 use anyhow::Context;
 use indicatif::{ProgressBar, ProgressStyle};
@@ -45,10 +48,10 @@ pub struct BuildArgs {
 }
 
 /// A discovered file with its classification and content hash.
-struct FileEntry {
-    path: PathBuf,
-    kind: crate::graph::NodeKind,
-    hash: String,
+pub(crate) struct FileEntry {
+    pub path: PathBuf,
+    pub kind: crate::graph::NodeKind,
+    pub hash: String,
 }
 
 /// Relative path string for cache keys (forward-slash normalized).
@@ -126,7 +129,6 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     // Step 2c: Handle deleted files (in cache but not on disk)
     let mut deleted_count = 0usize;
     let mut graph = if args.update {
-        // Load existing graph for incremental update.
         let graph_path = config.output_dir.join("graph.json");
         let mut g = if graph_path.exists() {
             KnowledgeGraph::load_from_json(&graph_path)?
@@ -175,13 +177,87 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         graph.upsert_node(node);
     }
 
-    // Step 4: AST parsing — extract symbols and relationships
+    // Step 4a: AST parsing — extract symbols and relationships
+    let (symbols_added, edges_added) = run_ast_parsing(&mut graph, &entries_to_process, &args.path);
+    tracing::info!("AST parsing: {symbols_added} symbols, {edges_added} edges");
+
+    // Step 4b: LLM extraction — semantic analysis of non-code files
+    let extraction_mode = ExtractionMode::from_str_lossy(&args.mode);
+    let llm_client = AnthropicClient::from_config(&config.llm).ok();
+
+    let llm_stats = if let Some(client) = &llm_client {
+        let stats = build_llm_extraction::run_llm_extraction(
+            &mut graph,
+            &entries_to_process,
+            &args.path,
+            extraction_mode,
+            client,
+        )
+        .await;
+        Some(stats)
+    } else {
+        tracing::debug!("LLM extraction skipped (no API key configured)");
+        None
+    };
+
+    // Step 5: Clustering — community detection
+    let (community_count, modularity) = cluster::cluster_graph(&mut graph);
+    tracing::info!("Clustering: {community_count} communities (modularity: {modularity:.3})");
+
+    // Step 6: Update cache and save
+    std::fs::create_dir_all(&config.output_dir)
+        .context("Failed to create output directory")?;
+
+    for entry in &file_entries {
+        let rel = rel_path_key(&entry.path, &args.path);
+        let node_id = entry
+            .path
+            .strip_prefix(&args.path)
+            .unwrap_or(&entry.path)
+            .to_string_lossy()
+            .replace(['/', '\\', '.'], "_")
+            .to_lowercase();
+        cache.update(&rel, &entry.hash, &node_id);
+    }
+    cache.save(&cache_path)?;
+
+    let graph_json_path = config.output_dir.join("graph.json");
+    graph.save_to_json(&graph_json_path)?;
+    tracing::info!("Graph saved to: {}", graph_json_path.display());
+
+    // Summary
+    print_summary(
+        &start,
+        &graph,
+        files.len(),
+        file_entries.len(),
+        args.update,
+        skipped,
+        entries_to_process.len(),
+        deleted_count,
+        symbols_added,
+        edges_added,
+        &llm_stats,
+        community_count,
+        modularity,
+        &config.output_dir,
+    );
+
+    Ok(())
+}
+
+/// Run AST parsing on code files and extract symbols + edges into the graph.
+fn run_ast_parsing(
+    graph: &mut KnowledgeGraph,
+    entries: &[&FileEntry],
+    root: &std::path::Path,
+) -> (usize, usize) {
     let mut registry = ParserRegistry::new();
     let mut symbols_added = 0usize;
     let mut edges_added = 0usize;
 
-    for entry in &entries_to_process {
-        let relative = entry.path.strip_prefix(&args.path).unwrap_or(&entry.path);
+    for entry in entries {
+        let relative = entry.path.strip_prefix(root).unwrap_or(&entry.path);
         let file_id = relative
             .to_string_lossy()
             .replace(['/', '\\', '.'], "_")
@@ -218,34 +294,27 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         }
     }
 
-    tracing::info!("AST parsing: {symbols_added} symbols, {edges_added} edges");
+    (symbols_added, edges_added)
+}
 
-    // Step 5: Clustering — community detection
-    let (community_count, modularity) = cluster::cluster_graph(&mut graph);
-    tracing::info!("Clustering: {community_count} communities (modularity: {modularity:.3})");
-
-    // Step 6: Update cache and save
-    std::fs::create_dir_all(&config.output_dir)
-        .context("Failed to create output directory")?;
-
-    for entry in &file_entries {
-        let rel = rel_path_key(&entry.path, &args.path);
-        let node_id = entry
-            .path
-            .strip_prefix(&args.path)
-            .unwrap_or(&entry.path)
-            .to_string_lossy()
-            .replace(['/', '\\', '.'], "_")
-            .to_lowercase();
-        cache.update(&rel, &entry.hash, &node_id);
-    }
-    cache.save(&cache_path)?;
-
-    let graph_json_path = config.output_dir.join("graph.json");
-    graph.save_to_json(&graph_json_path)?;
-    tracing::info!("Graph saved to: {}", graph_json_path.display());
-
-    // Summary
+/// Print build summary to stdout.
+#[allow(clippy::too_many_arguments)]
+fn print_summary(
+    start: &Instant,
+    graph: &KnowledgeGraph,
+    discovered: usize,
+    hashed: usize,
+    is_update: bool,
+    skipped: usize,
+    processed: usize,
+    deleted: usize,
+    symbols: usize,
+    edges: usize,
+    llm_stats: &Option<build_llm_extraction::LlmExtractionStats>,
+    communities: usize,
+    modularity: f64,
+    output_dir: &std::path::Path,
+) {
     let elapsed = start.elapsed();
     println!(
         "\n\u{2713} Built graph: {} nodes, {} edges in {:.2}s",
@@ -253,19 +322,20 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         graph.edge_count(),
         elapsed.as_secs_f64()
     );
-    println!(
-        "  Files: {} discovered, {} hashed",
-        files.len(),
-        file_entries.len()
-    );
-    if args.update {
-        println!(
-            "  Incremental: {skipped} unchanged, {} processed, {deleted_count} deleted",
-            entries_to_process.len()
-        );
+    println!("  Files: {discovered} discovered, {hashed} hashed");
+    if is_update {
+        println!("  Incremental: {skipped} unchanged, {processed} processed, {deleted} deleted");
     }
-    println!("  Communities: {community_count} (Q={modularity:.3})");
-    println!("  Output: {}", config.output_dir.display());
-
-    Ok(())
+    println!("  AST: {symbols} symbols, {edges} edges");
+    if let Some(stats) = llm_stats {
+        if stats.nodes_added > 0 || stats.edges_added > 0 {
+            println!(
+                "  LLM: {} nodes, {} edges",
+                stats.nodes_added, stats.edges_added
+            );
+            println!("  {}", stats.token_tracker.summary());
+        }
+    }
+    println!("  Communities: {communities} (Q={modularity:.3})");
+    println!("  Output: {}", output_dir.display());
 }

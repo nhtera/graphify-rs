@@ -7,6 +7,7 @@ use std::path::PathBuf;
 
 /// Global configuration for graphify-rs.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct GlobalConfig {
     /// Output directory for graph data.
     pub output_dir: PathBuf,
@@ -21,17 +22,50 @@ pub struct GlobalConfig {
     pub llm: LlmConfig,
 }
 
-/// LLM integration configuration (fields are optional; LLM features deferred).
+/// LLM integration configuration.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct LlmConfig {
-    /// API key for the LLM provider.
+    /// API key for the LLM provider (fallback: ANTHROPIC_API_KEY env var).
     pub api_key: Option<String>,
-    /// Model identifier (e.g., "claude-3-sonnet").
+    /// Model identifier (e.g., "claude-sonnet-4-20250514").
     pub model: Option<String>,
     /// Base URL for the LLM API endpoint.
     pub base_url: Option<String>,
-    /// Maximum tokens per request.
+    /// Maximum output tokens per request.
     pub max_tokens: Option<usize>,
+    /// Timeout per extraction request in seconds.
+    pub timeout_secs: Option<u64>,
+}
+
+impl LlmConfig {
+    /// Resolve API key: config field > ANTHROPIC_API_KEY env var.
+    pub fn resolve_api_key(&self) -> Option<String> {
+        self.api_key
+            .clone()
+            .or_else(|| std::env::var("ANTHROPIC_API_KEY").ok())
+    }
+
+    /// Model name with default fallback.
+    pub fn model_name(&self) -> &str {
+        self.model.as_deref().unwrap_or("claude-sonnet-4-20250514")
+    }
+
+    /// Base URL with default fallback.
+    pub fn api_base_url(&self) -> &str {
+        self.base_url
+            .as_deref()
+            .unwrap_or("https://api.anthropic.com")
+    }
+
+    /// Max output tokens with default.
+    pub fn max_output_tokens(&self) -> usize {
+        self.max_tokens.unwrap_or(4096)
+    }
+
+    /// Timeout per request with default (60s).
+    pub fn timeout(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(self.timeout_secs.unwrap_or(60))
+    }
 }
 
 impl Default for GlobalConfig {

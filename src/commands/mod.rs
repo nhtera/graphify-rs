@@ -7,6 +7,7 @@
 pub mod add;
 pub mod build;
 pub mod build_discovery;
+pub mod build_llm_extraction;
 pub mod export;
 pub mod lint;
 pub mod query;

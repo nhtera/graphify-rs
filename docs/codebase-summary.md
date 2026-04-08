@@ -3,7 +3,7 @@
 ## Project Overview
 Graphify-rs is a blazing-fast knowledge graph builder written in Rust. It processes code, documents, papers, and images to extract relationships and build interactive knowledge graphs. Single static binary, zero runtime dependencies.
 
-**Current Status:** ~75% feature parity (phases 1-9 complete) | 2,600+ LOC | 236 active E2E tests
+**Current Status:** ~75% feature parity (phases 1-9 complete + Phase 1B starting) | 2,900+ LOC | 236 active E2E tests
 
 ## Module Breakdown
 
@@ -22,6 +22,10 @@ Clap derive CLI definition. Defines all 8 commands and their arguments:
 #### `src/config.rs`
 GlobalConfig struct with CLI > env > file > defaults precedence.
 - `GRAPHIFY_OUTPUT`, `GRAPHIFY_JOBS` environment variables
+- `LlmConfig` struct: api_key, model, base_url, max_tokens (Phase 1B)
+  - Load from `graphify.toml` [llm] section
+  - All fields Option + serde(default) for graceful degradation
+  - API key via env (ANTHROPIC_API_KEY) or llm.api_key in config
 - Config file support: `./graphify.toml` or `~/.config/graphify-rs/config.toml`
 
 #### `src/error.rs`
@@ -65,7 +69,8 @@ Build knowledge graph from directory.
 - Parallel file processing (Rayon)
 - Content hashing (incremental detection)
 - **Parser integration** (Phase 2)
-- **Clustering pipeline** (Phase 3): After parsing, before save
+- **LLM extraction** (Phase 1B): After parser, before clustering
+- **Clustering pipeline** (Phase 3): After LLM, before save
 - HTML visualization generation
 - Progress bar output
 
@@ -224,6 +229,43 @@ Scoring functions for community quality.
 - `modularity()` — overall graph modularity Q score
 - `cohesion_score()` — per-community density (actual_edges / max_possible_edges)
 
+### LLM Module (`src/llm/`) **[IN PROGRESS - Phase 1B]**
+
+#### `src/llm/mod.rs` **[IN PROGRESS - Phase 1B]**
+Public API for LLM-based semantic extraction.
+- `LlmClient` trait for pluggable LLM backends
+- `ExtractionMode` enum (Normal, Deep)
+- `ExtractionResult` struct (nodes, edges)
+- Thread-safe async API with reqwest
+
+#### `src/llm/client.rs` **[IN PROGRESS - Phase 1B]**
+**AnthropicClient** — Claude API implementation.
+- Async HTTP calls via reqwest with 30s timeout
+- Retry logic: 429/5xx with exponential backoff (3 retries)
+- Token budget tracking (thread-safe accumulator)
+- API key from env (ANTHROPIC_API_KEY) or config
+
+#### `src/llm/prompt.rs` **[IN PROGRESS - Phase 1B]**
+System + user prompt templates.
+- Normal mode: Conservative semantic extraction
+- Deep mode: Aggressive inference + concept linking
+- JSON response format spec
+- Includes preamble for domain awareness
+
+#### `src/llm/extraction.rs` **[IN PROGRESS - Phase 1B]**
+JSON response parsing and validation.
+- Parse Claude's JSON response
+- Extract nodes (id, name, kind)
+- Extract edges (source, target, kind)
+- Handle malformed responses gracefully
+
+#### `src/llm/token_tracker.rs` **[IN PROGRESS - Phase 1B]**
+Thread-safe token accumulator.
+- Track input + output tokens per API call
+- Atomic counter updates
+- Budget enforcement (halt if exceeded)
+- Per-file + aggregate statistics
+
 ### Report Module (`src/report/`) **[COMPLETE - Phase 5]**
 
 #### `src/report/mod.rs`
@@ -314,6 +356,14 @@ Neo4j Cypher script generation.
 - Bulk import-ready script format
 - Comment with import instructions
 
+### Commands Module (`src/commands/build_llm_extraction.rs`) **[IN PROGRESS - Phase 1B]**
+LLM extraction step in build pipeline.
+- Orchestrates file filtering (non-code files)
+- Coordinates prompt generation + API calls
+- Manages retries and error handling
+- Integrates with token tracker
+- Upserts semantic nodes/edges into graph
+
 ### LLM Module (`src/llm/`) **[PLANNED - Future]**
 LLM integration (Claude, OpenAI, llama.cpp, Candle).
 
@@ -356,7 +406,18 @@ Shared fixtures and utilities.
 - **tracing** — Structured logging
 - **indicatif** — Progress bars
 
-## Recent Changes (Phase 8)
+## Recent Changes (Phase 1B - In Progress)
+- ⏳ LLM module with 5 submodules (mod, client, prompt, extraction, token_tracker)
+- ⏳ AnthropicClient implementation via reqwest
+- ⏳ System/user prompt templates (normal + deep modes)
+- ⏳ Exponential backoff retry logic (429+5xx, 3 retries)
+- ⏳ Input truncation at 100K chars, SVG skip
+- ⏳ Thread-safe token budget tracking
+- ⏳ Integration into build pipeline (build_llm_extraction.rs)
+- ⏳ Config support: llm.api_key, llm.model, llm.base_url, llm.max_tokens
+- ⏳ Graceful degradation when API key missing
+
+## Previous Phase (Phase 8)
 - ✅ Watch module with 3 submodules (mod, watch_events, watch_handler)
 - ✅ File system watcher with cross-platform support and configurable debounce
 - ✅ Incremental rebuild on file changes (new/modify/delete)
@@ -366,6 +427,6 @@ Shared fixtures and utilities.
 - ✅ `upsert_node()` method for efficient watch updates
 - ✅ 8 E2E watch tests activated (all edge cases covered)
 
-## Next Phase (Phase 9)
-- Add command (URL/file/paper/tweet ingestion)
-- Incremental graph merging
+## Next Phase (Phase 2 of LLM / Phase 1B+)
+- Semantic extraction on document corpus
+- LLM edge confidence scoring

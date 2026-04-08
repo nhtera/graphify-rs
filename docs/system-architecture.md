@@ -26,7 +26,14 @@ Extracted Entities ───────────→ 4. Graph Construction
  relations)                     ├─ Add edges (Structural + Semantic)
                                └─ Tag confidence (Extracted/Inferred/Ambiguous)
     ↓
-Knowledge Graph ──────────────→ 5. CLUSTERING (Phase 3) ✅
+Knowledge Graph ──────────────→ 4B. LLM EXTRACTION (Phase 1B) ⏳
+(with parser edges)            ├─ Run on non-code files (.md, .txt, .rst)
+                               ├─ Two modes: normal (conservative), deep (aggressive)
+                               ├─ Extract semantic relationships via Claude
+                               ├─ Handle retries (429+5xx), truncation (100K chars)
+                               └─ Tag confidence (Inferred, 0.4-0.9)
+    ↓
+Enhanced Graph ───────────────→ 5. CLUSTERING (Phase 3) ✅
 (nodes + edges)                ├─ Louvain modularity optimization
                                ├─ Community ID assignment
                                ├─ Oversized community splitting
@@ -74,8 +81,8 @@ graph_data/
                              │
                              ├──────────────────────┬──────────────┬──────────────┬─────────────────┐
                              │                      │              │              │                 │
-                         Phase 2 ✅             Phase 6 ✅       Phase 7 ✅    Phase 10 ⧖     Phase 8 ✅
-                        AST Parsing             Query            Lint         Security        Watch
+                         Phase 2 ✅             Phase 6 ✅       Phase 7 ✅    Phase 10 ✅    Phase 8 ✅    Phase 1B ⏳
+                        AST Parsing             Query            Lint         Security       Watch        LLM Extract
                              │
                              ↓
                         Phase 3 ✅
@@ -96,7 +103,7 @@ graph_data/
                   ← (blocked by Phase 10)
 ```
 
-**Legend:** ✅ Complete | ⧖ Pending
+**Legend:** ✅ Complete | ⏳ In Progress
 
 ## Core Data Structures
 
@@ -180,6 +187,92 @@ User Input: graphify-rs build [PATH] [OPTIONS]
                                                 ├─ Generate graph.html (interactive)
                                                 ├─ Log statistics
                                                 └─ Output: graph_data/ directory
+```
+
+## LLM Extraction Architecture (Phase 1B - In Progress)
+
+### LLM Integration Flow
+
+```
+INPUT: KnowledgeGraph with parser edges + non-code files
+
+1. FILE FILTERING
+   └─ Process non-code files only (.md, .txt, .rst)
+   └─ Skip images (SVG unsupported by Claude vision)
+   └─ Respect api_key configuration (graceful skip if missing)
+
+2. EXTRACTION MODES
+   ├─ NORMAL (conservative)
+   │  ├─ Extract explicit semantic relationships
+   │  ├─ Skip speculative inferences
+   │  └─ Confidence: 0.6-0.9
+   │
+   └─ DEEP (aggressive inference)
+      ├─ Extract semantic + implicit relationships
+      ├─ Aggressive concept linking
+      └─ Confidence: 0.4-0.9
+
+3. PROMPT GENERATION
+   ├─ System prompt: domain awareness + output format
+   ├─ User prompt: document content (truncated at 100K chars)
+   └─ JSON response format for structured extraction
+
+4. API CALL (Claude via Anthropic)
+   ├─ Send to ANTHROPIC_API_KEY endpoint
+   ├─ Retry logic: 429/5xx with exponential backoff (3 retries)
+   ├─ Timeout: 30s per request
+   └─ Token tracking for budget management
+
+5. RESPONSE PARSING
+   ├─ Extract JSON response
+   ├─ Validate node/edge structure
+   ├─ Tag confidence (Inferred, 0.4-0.9)
+   └─ Handle parse errors gracefully
+
+6. GRAPH UPSERT
+   ├─ Add semantic nodes to graph
+   ├─ Create edges with LLM-extracted relationships
+   ├─ Avoid duplicates by node name matching
+   └─ Output: Enriched KnowledgeGraph
+
+ERROR HANDLING:
+├─ Missing API key → Skip LLM, continue with parser edges
+├─ 429/5xx → Retry with backoff, continue on failure
+├─ Truncation → Warn, process first 100K chars
+├─ Parse errors → Log, continue with valid extractions
+└─ SVG images → Skip with info log
+```
+
+### LLM API (`src/llm/mod.rs`)
+
+```rust
+pub trait LlmClient {
+    async fn extract(&self, content: &str) -> Result<ExtractionResult>
+    /// Extract semantic relationships from content
+}
+
+pub struct AnthropicClient;
+/// Claude API implementation via reqwest
+
+pub enum ExtractionMode {
+    Normal,    // Conservative extraction
+    Deep,      // Aggressive inference
+}
+
+pub struct ExtractionResult {
+    pub nodes: Vec<(String, String)>,     // (id, name)
+    pub edges: Vec<(String, String, String)>,  // (source, target, kind)
+}
+```
+
+### Configuration (`src/config.rs`)
+
+```toml
+[llm]
+api_key = "sk-ant-..."          # or env var ANTHROPIC_API_KEY
+model = "claude-3-5-sonnet"     # default, configurable
+base_url = "https://api.anthropic.com"  # customizable
+max_tokens = 2048               # response limit
 ```
 
 ## Clustering Architecture (Phase 3 - Complete)

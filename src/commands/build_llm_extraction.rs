@@ -1,0 +1,142 @@
+//! LLM extraction step for the build pipeline.
+//!
+//! Processes non-code files (documents, papers, images) through the Claude API
+//! for semantic entity and relationship extraction.
+
+use crate::commands::build::FileEntry;
+use crate::graph::{KnowledgeGraph, NodeKind};
+use crate::llm::client::AnthropicClient;
+use crate::llm::token_tracker::TokenTracker;
+use crate::llm::{ExtractionMode, LlmClient};
+use indicatif::{ProgressBar, ProgressStyle};
+use std::path::Path;
+use std::sync::Arc;
+
+/// Result of running LLM extraction on all non-code files.
+pub(crate) struct LlmExtractionStats {
+    pub nodes_added: usize,
+    pub edges_added: usize,
+    pub token_tracker: Arc<TokenTracker>,
+}
+
+/// Run LLM extraction on non-code files and merge results into the graph.
+///
+/// Returns None if no API key is configured (graceful skip).
+pub(crate) async fn run_llm_extraction(
+    graph: &mut KnowledgeGraph,
+    entries: &[&FileEntry],
+    root: &Path,
+    mode: ExtractionMode,
+    client: &AnthropicClient,
+) -> LlmExtractionStats {
+    let token_tracker = Arc::new(TokenTracker::new());
+    let mut nodes_added = 0usize;
+    let mut edges_added = 0usize;
+
+    let non_code: Vec<&&FileEntry> = entries
+        .iter()
+        .filter(|e| !matches!(e.kind, NodeKind::Code))
+        .collect();
+
+    if non_code.is_empty() {
+        return LlmExtractionStats {
+            nodes_added,
+            edges_added,
+            token_tracker,
+        };
+    }
+
+    tracing::info!(
+        "LLM extraction: {} non-code files (mode: {mode:?})",
+        non_code.len()
+    );
+
+    let pb = ProgressBar::new(non_code.len() as u64);
+    pb.set_style(
+        ProgressStyle::default_bar()
+            .template("[{elapsed_precise}] {bar:40} {pos}/{len} LLM {msg}")
+            .expect("valid template"),
+    );
+
+    for entry in &non_code {
+        let source_file = entry
+            .path
+            .strip_prefix(root)
+            .unwrap_or(&entry.path)
+            .to_string_lossy()
+            .to_string();
+
+        let result = match &entry.kind {
+            NodeKind::Image => {
+                let mime = match mime_from_extension(&entry.path) {
+                    Some(m) => m,
+                    None => {
+                        tracing::debug!("Skipping unsupported image: {source_file}");
+                        pb.inc(1);
+                        continue;
+                    }
+                };
+                if let Ok(img) = std::fs::read(&entry.path) {
+                    client
+                        .extract_image(&img, mime, &source_file, mode)
+                        .await
+                } else {
+                    pb.inc(1);
+                    continue;
+                }
+            }
+            _ => {
+                if let Ok(text) = std::fs::read_to_string(&entry.path) {
+                    client
+                        .extract_text(&text, &source_file, mode)
+                        .await
+                } else {
+                    pb.inc(1);
+                    continue;
+                }
+            }
+        };
+
+        match result {
+            Ok(extraction) => {
+                token_tracker.record(extraction.input_tokens, extraction.output_tokens);
+                for node in extraction.nodes {
+                    graph.add_node(node);
+                    nodes_added += 1;
+                }
+                for (from, to, edge) in extraction.edges {
+                    if graph.add_edge(&from, &to, edge).is_some() {
+                        edges_added += 1;
+                    }
+                }
+            }
+            Err(e) => {
+                token_tracker.record_error();
+                tracing::warn!("LLM extraction failed for {source_file}: {e}");
+            }
+        }
+
+        pb.inc(1);
+    }
+
+    pb.finish_with_message("done");
+    tracing::info!("LLM extraction: {nodes_added} nodes, {edges_added} edges");
+
+    LlmExtractionStats {
+        nodes_added,
+        edges_added,
+        token_tracker,
+    }
+}
+
+/// Map file extension to MIME type for image vision API.
+/// Returns None for unsupported image types (e.g., SVG).
+fn mime_from_extension(path: &Path) -> Option<&'static str> {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some("png") => Some("image/png"),
+        Some("jpg" | "jpeg") => Some("image/jpeg"),
+        Some("gif") => Some("image/gif"),
+        Some("webp") => Some("image/webp"),
+        _ => None, // SVG and others not supported by Claude vision
+    }
+}

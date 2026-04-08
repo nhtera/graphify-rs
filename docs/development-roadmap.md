@@ -1,8 +1,8 @@
 # Development Roadmap - graphify-rs
 
 **Last Updated:** 2026-04-08
-**Current Status:** All 11 Phases Complete (100% feature parity achieved)
-**Next Phase:** Deferred features (LLM integration, vision, git hooks, platform install, benchmark)
+**Current Status:** Phases 1-11 Complete + Phase 1B (LLM) Starting
+**Next Phase:** Phase 1B LLM Integration (semantic extraction on document corpus)
 
 ## Project Vision
 
