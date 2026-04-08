@@ -3,8 +3,9 @@
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    add::AddArgs, build::BuildArgs, export::ExportArgs, lint::LintArgs, query::QueryArgs,
-    report::ReportArgs, spec::SpecArgs, watch::WatchArgs,
+    add::AddArgs, bench::BenchArgs, build::BuildArgs, export::ExportArgs, hooks::HooksArgs,
+    install::InstallArgs, lint::LintArgs, query::QueryArgs, report::ReportArgs, serve::ServeArgs,
+    spec::SpecArgs, watch::WatchArgs,
 };
 
 #[derive(Parser, Debug)]
@@ -37,4 +38,12 @@ pub enum Commands {
     Lint(LintArgs),
     /// Export graph to various formats
     Export(ExportArgs),
+    /// Manage git hooks for auto-rebuild
+    Hooks(HooksArgs),
+    /// Install graphify for AI coding platforms
+    Install(InstallArgs),
+    /// Start MCP server (stdin/stdout JSON-RPC)
+    Serve(ServeArgs),
+    /// Benchmark graph query efficiency vs raw corpus
+    Bench(BenchArgs),
 }

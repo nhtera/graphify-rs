@@ -5,13 +5,19 @@
 //! - `pub async fn run(args: XxxArgs) -> anyhow::Result<()>`
 
 pub mod add;
+pub mod bench;
 pub mod build;
 pub mod build_discovery;
 pub mod build_llm_extraction;
 pub mod export;
+pub mod hooks;
+pub mod install;
+pub mod install_templates;
 pub mod lint;
 pub mod query;
 pub mod report;
+pub mod serve;
+pub mod serve_tools;
 pub mod spec;
 pub mod spec_community;
 pub mod spec_god_node;
