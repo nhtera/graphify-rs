@@ -5,6 +5,8 @@
 
 pub mod graphml;
 pub mod html;
+pub(crate) mod html_data;
+pub(crate) mod html_template;
 pub mod json;
 pub mod neo4j;
 pub mod obsidian;
