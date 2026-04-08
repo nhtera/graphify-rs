@@ -28,23 +28,26 @@ Build the best-in-class personal knowledge graph tool:
 ---
 
 ### Phase 2: AST Parser Integration ✅ COMPLETE
-**Status:** Done | **Tests:** 19+1 passing | **Effort:** 10h | **Completed:** 2026-04-08
+**Status:** Done | **Tests:** 19+1 passing | **Effort:** 10h | **Completed:** 2026-04-08 → 2026-04-09 (Phase 02 expansion)
 
 **What was built:**
-- Tree-sitter integration (8 languages)
-  - Rust, Python, TypeScript, Go, Java, C, C++, JSON/YAML/TOML
+- Tree-sitter integration (17 languages, 23 file extensions total)
+  - Original: Rust, Python, TypeScript, Go, Java, C, C++
+  - New: Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C
+  - Dropped: Kotlin (incompatible with tree-sitter 0.26)
 - Language-specific parsers:
   - Extract: comments, function signatures, class definitions, imports
   - Deterministic parsing with proper error recovery
 - File discovery & classification
-  - Support 8+ file types, filter sensitive files (.env, .git, venv)
+  - Support 23 file extensions across 17 languages
+  - Filter sensitive files (.env, .git, venv)
   - Content hashing for incremental detection
 - Build command (Steps 1-4)
   - Parallel file processing with Rayon
   - HTML visualization generation
   - Progress tracking
 
-**Output:** Can now extract structure from multi-language codebases
+**Output:** Can now extract structure from 17-language codebases (was 7 languages)
 
 ---
 
@@ -309,7 +312,7 @@ These features are **out of scope** for Phase 1-11:
 - **Git Hooks** — Post-commit/post-checkout automation
 - **Platform Install** — claude/codex/opencode installation helpers
 - **Benchmark Command** — Performance profiling utilities
-- **Remaining Languages** — Ruby, C#, Kotlin, Swift (11 more tree-sitter languages)
+- **Additional Languages** — Node.js, Kotlin, D, etc. (beyond current 17)
 - **Semantic Cache** — LLM result caching for incremental extraction
 
 ## Success Metrics (Current)
@@ -331,6 +334,6 @@ These features are **out of scope** for Phase 1-11:
 
 - **No LLM extraction yet** — All nodes currently from parser + user input
 - **No vision support** — Images/diagrams not parsed
-- **8 languages only** — No Ruby, C#, Kotlin, Swift, PHP, etc. yet
+- **17 languages** — Additional coverage available (Node.js, Kotlin, D, etc.)
 - **No git integration** — Hooks not implemented
 - **Single-threaded clustering** — Louvain could be parallelized (low priority)

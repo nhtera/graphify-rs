@@ -246,7 +246,7 @@ fn documented() {}
 #[test]
 fn test_parse_unsupported_language() {
     let mut reg = ParserRegistry::new();
-    let result = reg.parse("rb", b"def foo; end", "ruby_file");
+    let result = reg.parse("haskell", b"main = putStrLn \"hello\"", "haskell_file");
     assert!(result.is_none(), "unsupported extension should return None");
 }
 

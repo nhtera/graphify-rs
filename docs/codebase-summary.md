@@ -140,7 +140,7 @@ Multi-format export command with format validation and graph loading.
 
 ### Build Discovery Module (`src/commands/build_discovery.rs`) **[COMPLETE - Phase 2]**
 File traversal, classification, and filtering.
-- Supports: Markdown, Rust, Python, TypeScript, Go, Java, C, C++, JSON, YAML, TOML, plaintext
+- Supports: Markdown, Rust, Python, TypeScript, Go, Java, C, C++, Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, JSON, YAML, TOML, plaintext (23 file extensions total)
 - Filters: `.env`, credentials, node_modules, `.git`, venv, __pycache__
 - Hashing strategy for incremental detection
 
@@ -178,34 +178,33 @@ Incremental cache for fast rebuilds.
 - `is_unchanged()` → SHA256 + mtime check
 - `removed_files()` → detects deleted files for cleanup
 
-### Parser Module (`src/parser/`) **[PARTIAL - Phase 2]**
+### Parser Module (`src/parser/`) **[COMPLETE - Phase 2]**
 
 #### `src/parser/mod.rs` **[COMPLETE - Phase 2]**
 Public API for parsing. Routes to language-specific parsers.
 - `Parser::new()` — thread-safe parser per language
 - `parse_file()` — entry point
 - Returns: comments, function signatures, class definitions, variable declarations
+- Supports 17 languages (23 file extensions total)
 
-#### `src/parser/rust.rs` **[COMPLETE - Phase 2]**
-Tree-sitter based Rust parser.
-
-#### `src/parser/python.rs` **[COMPLETE - Phase 2]**
-Tree-sitter based Python parser.
-
-#### `src/parser/typescript.rs` **[COMPLETE - Phase 2]**
-Tree-sitter based TypeScript/JavaScript parser.
-
-#### `src/parser/go.rs` **[COMPLETE - Phase 2]**
-Tree-sitter based Go parser.
-
-#### `src/parser/java.rs` **[COMPLETE - Phase 2]**
-Tree-sitter based Java parser.
-
-#### `src/parser/c.rs` **[COMPLETE - Phase 2]**
-Tree-sitter based C parser.
-
-#### `src/parser/cpp.rs` **[COMPLETE - Phase 2]**
-Tree-sitter based C++ parser.
+#### Language-Specific Parsers (Tree-sitter based)
+- **Rust** (`src/parser/rust.rs`) **[COMPLETE]**
+- **Python** (`src/parser/python.rs`) **[COMPLETE]**
+- **TypeScript/JavaScript** (`src/parser/typescript.rs`) **[COMPLETE]**
+- **Go** (`src/parser/go.rs`) **[COMPLETE]**
+- **Java** (`src/parser/java.rs`) **[COMPLETE]**
+- **C** (`src/parser/c.rs`) **[COMPLETE]**
+- **C++** (`src/parser/cpp.rs`) **[COMPLETE]**
+- **Ruby** (`src/parser/ruby.rs`) **[NEW - Phase 2]**
+- **C#** (`src/parser/csharp.rs`) **[NEW - Phase 2]**
+- **Scala** (`src/parser/scala.rs`) **[NEW - Phase 2]**
+- **PHP** (`src/parser/php.rs`) **[NEW - Phase 2]**
+- **Swift** (`src/parser/swift.rs`) **[NEW - Phase 2]**
+- **Lua** (`src/parser/lua.rs`) **[NEW - Phase 2]**
+- **Zig** (`src/parser/zig.rs`) **[NEW - Phase 2]**
+- **PowerShell** (`src/parser/powershell.rs`) **[NEW - Phase 2]**
+- **Elixir** (`src/parser/elixir.rs`) **[NEW - Phase 2]**
+- **Objective-C** (`src/parser/objc.rs`) **[NEW - Phase 2]**
 
 ### Cluster Module (`src/cluster/`) **[COMPLETE - Phase 3]**
 
@@ -396,7 +395,7 @@ Shared fixtures and utilities.
 
 ## Key Dependencies
 - **petgraph** — Graph data structure
-- **tree-sitter** — AST parsing (8 languages)
+- **tree-sitter** — AST parsing (17 languages, 23 file extensions)
 - **tokio** — Async runtime
 - **clap** — CLI argument parsing
 - **serde/serde_json** — Serialization

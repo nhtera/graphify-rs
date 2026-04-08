@@ -1,15 +1,26 @@
 //! AST parsing via tree-sitter for multi-language symbol extraction.
 //!
 //! Extracts functions, classes, imports, and relationships from source code.
-//! Supports Rust, Python, TypeScript/JS, Go, Java, C/C++.
+//! Supports 17 languages: Rust, Python, TypeScript/JS, Go, Java, C/C++,
+//! Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C.
 
 pub mod c_cpp;
+pub mod csharp;
+pub mod elixir;
 pub mod extractor;
 pub mod go;
 pub mod java;
+pub mod lua;
+pub mod objc;
+pub mod php;
+pub mod powershell;
 pub mod python;
+pub mod ruby;
 pub mod rust_lang;
+pub mod scala;
+pub mod swift;
 pub mod typescript;
+pub mod zig;
 
 use crate::graph::{Confidence, Edge, EdgeKind, Node, NodeKind};
 use std::collections::HashMap;
@@ -53,6 +64,18 @@ impl ParserRegistry {
             ("c", tree_sitter_c::LANGUAGE.into()),
             ("h", tree_sitter_c::LANGUAGE.into()),
             ("cpp", tree_sitter_cpp::LANGUAGE.into()),
+            ("rb", tree_sitter_ruby::LANGUAGE.into()),
+            ("cs", tree_sitter_c_sharp::LANGUAGE.into()),
+            ("scala", tree_sitter_scala::LANGUAGE.into()),
+            ("php", tree_sitter_php::LANGUAGE_PHP.into()),
+            ("swift", tree_sitter_swift::LANGUAGE.into()),
+            ("lua", tree_sitter_lua::LANGUAGE.into()),
+            ("zig", tree_sitter_zig::LANGUAGE.into()),
+            ("ps1", tree_sitter_powershell::LANGUAGE.into()),
+            ("ex", tree_sitter_elixir::LANGUAGE.into()),
+            ("exs", tree_sitter_elixir::LANGUAGE.into()),
+            ("m", tree_sitter_objc::LANGUAGE.into()),
+            ("mm", tree_sitter_objc::LANGUAGE.into()),
         ];
 
         for (ext, lang) in langs {
@@ -80,6 +103,16 @@ impl ParserRegistry {
             "go" => go::extract(root, source, file_id),
             "java" => java::extract(root, source, file_id),
             "c" | "h" | "cpp" => c_cpp::extract(root, source, file_id),
+            "rb" => ruby::extract(root, source, file_id),
+            "cs" => csharp::extract(root, source, file_id),
+            "scala" => scala::extract(root, source, file_id),
+            "php" => php::extract(root, source, file_id),
+            "swift" => swift::extract(root, source, file_id),
+            "lua" => lua::extract(root, source, file_id),
+            "zig" => zig::extract(root, source, file_id),
+            "ps1" => powershell::extract(root, source, file_id),
+            "ex" | "exs" => elixir::extract(root, source, file_id),
+            "m" | "mm" => objc::extract(root, source, file_id),
             _ => return None,
         };
 
@@ -123,6 +156,7 @@ mod tests {
     #[test]
     fn test_registry_creation() {
         let reg = ParserRegistry::new();
+        // Original 7 languages (11 extensions)
         assert!(reg.supports("rs"));
         assert!(reg.supports("py"));
         assert!(reg.supports("ts"));
@@ -130,12 +164,26 @@ mod tests {
         assert!(reg.supports("java"));
         assert!(reg.supports("c"));
         assert!(reg.supports("cpp"));
-        assert!(!reg.supports("rb"));
+        // New 10 languages (12 extensions)
+        assert!(reg.supports("rb"));
+        assert!(reg.supports("cs"));
+        assert!(reg.supports("scala"));
+        assert!(reg.supports("php"));
+        assert!(reg.supports("swift"));
+        assert!(reg.supports("lua"));
+        assert!(reg.supports("zig"));
+        assert!(reg.supports("ps1"));
+        assert!(reg.supports("ex"));
+        assert!(reg.supports("exs"));
+        assert!(reg.supports("m"));
+        assert!(reg.supports("mm"));
+        // Not supported
+        assert!(!reg.supports("kt"));
     }
 
     #[test]
     fn test_unsupported_returns_none() {
         let mut reg = ParserRegistry::new();
-        assert!(reg.parse("rb", b"def foo; end", "file").is_none());
+        assert!(reg.parse("kt", b"fun foo() {}", "file").is_none());
     }
 }
