@@ -144,6 +144,7 @@ pub fn make_extracted_edge(kind: EdgeKind, source_file: &str) -> Edge {
         kind,
         confidence: Confidence::Extracted,
         confidence_score: 1.0,
+        weight: 1.0,
         source_file: Some(source_file.to_string()),
         source_location: None,
     }

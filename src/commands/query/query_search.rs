@@ -1,4 +1,5 @@
-//! Node search — case-insensitive keyword matching on label + source_file.
+//! Node search — case-insensitive keyword matching on label + source_file,
+//! plus shared node resolution by ID or label.
 
 use crate::graph::{KnowledgeGraph, Node};
 use petgraph::stable_graph::NodeIndex;
@@ -54,4 +55,24 @@ fn score_node(node: &Node, keywords: &[String]) -> f64 {
         }
     }
     score
+}
+
+/// Resolve a node by exact ID or case-insensitive label match.
+/// Shared by path and explain subcommands.
+pub fn resolve_node(graph: &KnowledgeGraph, name: &str) -> Option<NodeIndex> {
+    // Try exact ID first.
+    if let Some(idx) = graph.get_node_index(name) {
+        return Some(idx);
+    }
+
+    // Case-insensitive label match.
+    let lower = name.to_lowercase();
+    for idx in graph.node_indices() {
+        if let Some(node) = graph.inner().node_weight(idx) {
+            if node.label.to_lowercase() == lower || node.id.to_lowercase() == lower {
+                return Some(idx);
+            }
+        }
+    }
+    None
 }

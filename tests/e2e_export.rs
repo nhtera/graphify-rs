@@ -24,6 +24,7 @@ fn make_edge(kind: EdgeKind) -> Edge {
         kind,
         confidence: Confidence::Extracted,
         confidence_score: 1.0,
+        weight: 1.0,
         source_file: None,
         source_location: None,
     }
@@ -46,6 +47,7 @@ fn build_test_graph() -> KnowledgeGraph {
             kind: EdgeKind::ConceptuallyRelatedTo,
             confidence: Confidence::Ambiguous,
             confidence_score: 0.2,
+            weight: 0.2,
             source_file: None,
             source_location: None,
         },

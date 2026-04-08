@@ -149,6 +149,7 @@ fn test_full_pipeline_build_report_export_query() {
     cmd()
         .args([
             "query",
+            "search",
             "what functions exist",
             "-g",
             output.to_str().unwrap(),

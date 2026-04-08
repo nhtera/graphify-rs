@@ -118,6 +118,7 @@ pub fn parse_response(json_text: &str, source_file: &str) -> ExtractionResult {
                 kind: edge_kind,
                 confidence,
                 confidence_score: score,
+                weight: score,
                 source_file: Some(source_file.to_string()),
                 source_location: None,
             },

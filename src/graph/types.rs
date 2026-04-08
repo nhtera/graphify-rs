@@ -94,8 +94,16 @@ pub struct Edge {
     pub confidence: Confidence,
     /// Numeric confidence score (0.0–1.0).
     pub confidence_score: f64,
+    /// Edge weight for graph algorithms (default 1.0, set from confidence_score).
+    #[serde(default = "default_weight")]
+    pub weight: f64,
     /// Source file where relationship was found.
     pub source_file: Option<String>,
     /// Line location in source.
     pub source_location: Option<String>,
+}
+
+/// Default weight for edges (used by serde deserialization of old JSON).
+fn default_weight() -> f64 {
+    1.0
 }

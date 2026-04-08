@@ -24,6 +24,7 @@ fn make_edge() -> Edge {
         kind: EdgeKind::Contains,
         confidence: Confidence::Extracted,
         confidence_score: 1.0,
+        weight: 1.0,
         source_file: None,
         source_location: None,
     }
@@ -34,6 +35,7 @@ fn make_weak_edge() -> Edge {
         kind: EdgeKind::References,
         confidence: Confidence::Ambiguous,
         confidence_score: 0.2,
+        weight: 0.2,
         source_file: None,
         source_location: None,
     }

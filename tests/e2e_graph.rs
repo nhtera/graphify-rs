@@ -26,6 +26,7 @@ fn make_edge(kind: EdgeKind, confidence: Confidence) -> Edge {
         kind,
         confidence: confidence.clone(),
         confidence_score: confidence.default_score(),
+        weight: confidence.default_score(),
         source_file: None,
         source_location: None,
     }

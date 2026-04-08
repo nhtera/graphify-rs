@@ -23,6 +23,7 @@ fn make_edge(kind: EdgeKind, confidence: Confidence, score: f64) -> Edge {
         kind,
         confidence,
         confidence_score: score,
+        weight: score,
         source_file: None,
         source_location: None,
     }

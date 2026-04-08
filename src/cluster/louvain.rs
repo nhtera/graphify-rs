@@ -248,6 +248,7 @@ mod tests {
             kind: EdgeKind::Contains,
             confidence: Confidence::Extracted,
             confidence_score: 1.0,
+            weight: 1.0,
             source_file: None,
             source_location: None,
         }

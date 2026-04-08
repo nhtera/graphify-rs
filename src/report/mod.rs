@@ -1,13 +1,18 @@
 //! GRAPH_REPORT.md generation — assembles god nodes, surprising connections,
-//! community summaries, gaps analysis, hyperedges, and suggested questions.
+//! community summaries, gaps analysis, hyperedges, corpus check, ambiguous
+//! edges, token cost, and suggested questions.
 
+pub mod ambiguous_edges;
 pub mod community_summary;
+pub mod corpus_check;
 pub mod gaps;
 pub mod god_nodes;
 pub mod questions;
 pub mod surprising;
+pub mod token_cost;
 
 use crate::graph::{EdgeKind, KnowledgeGraph};
+use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
@@ -18,6 +23,7 @@ pub fn generate_report(graph: &KnowledgeGraph, output: &Path) -> anyhow::Result<
     let communities = community_summary::summarize_communities(graph);
     let gap_analysis = gaps::compute_gaps(graph, &communities);
     let hyperedges = gaps::find_hyperedges(graph);
+    let ambiguous = ambiguous_edges::find_ambiguous_edges(graph);
     let suggested = questions::generate_questions(
         &god_nodes,
         &communities,
@@ -25,13 +31,32 @@ pub fn generate_report(graph: &KnowledgeGraph, output: &Path) -> anyhow::Result<
         !gap_analysis.isolated_nodes.is_empty(),
     );
 
+    // Corpus check: collect unique source files from nodes.
+    let graph_dir = output.parent().unwrap_or(Path::new("."));
+    let source_files: Vec<String> = {
+        let mut seen = HashSet::new();
+        graph
+            .node_ids()
+            .into_iter()
+            .filter_map(|id| graph.get_node(id)?.source_file.clone())
+            .filter(|f| seen.insert(f.clone()))
+            .collect()
+    };
+    let corpus = corpus_check::check_corpus(&source_files, graph_dir);
+
+    // Token cost (optional — only present if LLM extraction was used).
+    let token_cost = token_cost::read_token_cost(graph_dir);
+
     let mut buf = std::io::BufWriter::new(std::fs::File::create(output)?);
 
     writeln!(buf, "# Knowledge Graph Report\n")?;
     write_summary(&mut buf, graph, &communities)?;
+    write_corpus_check(&mut buf, &corpus)?;
+    write_token_cost(&mut buf, &token_cost)?;
     write_god_nodes(&mut buf, &god_nodes)?;
     write_communities(&mut buf, &communities)?;
     write_surprising(&mut buf, &surprising)?;
+    write_ambiguous(&mut buf, &ambiguous)?;
     write_gaps(&mut buf, &gap_analysis)?;
     write_hyperedges(&mut buf, &hyperedges)?;
     write_questions(&mut buf, &suggested)?;
@@ -49,6 +74,41 @@ fn write_summary(
     writeln!(w, "- **Nodes:** {}", graph.node_count())?;
     writeln!(w, "- **Edges:** {}", graph.edge_count())?;
     writeln!(w, "- **Communities:** {}", communities.len())?;
+    writeln!(w)?;
+    Ok(())
+}
+
+fn write_corpus_check(
+    w: &mut impl Write,
+    corpus: &corpus_check::CorpusCheck,
+) -> anyhow::Result<()> {
+    if corpus.total_words == 0 && corpus.file_count == 0 {
+        return Ok(()); // No source files readable — skip section.
+    }
+    writeln!(w, "## Corpus Size\n")?;
+    writeln!(
+        w,
+        "- **Words:** {} across {} files",
+        corpus.total_words, corpus.file_count
+    )?;
+    if let Some(warning) = &corpus.warning {
+        writeln!(w, "- {warning}")?;
+    }
+    writeln!(w)?;
+    Ok(())
+}
+
+fn write_token_cost(
+    w: &mut impl Write,
+    cost: &Option<token_cost::TokenCost>,
+) -> anyhow::Result<()> {
+    let Some(cost) = cost else {
+        return Ok(()); // No LLM usage data — skip section.
+    };
+    writeln!(w, "## Token Cost\n")?;
+    writeln!(w, "- **Input tokens:** {}", cost.input_tokens)?;
+    writeln!(w, "- **Output tokens:** {}", cost.output_tokens)?;
+    writeln!(w, "- **Total tokens:** {}", cost.total_tokens)?;
     writeln!(w)?;
     Ok(())
 }
@@ -103,12 +163,41 @@ fn write_surprising(
         for se in surprising {
             writeln!(
                 w,
-                "- **{}** → **{}** — {:?} ({:?}, confidence {:.0}%)",
+                "- **{}** → **{}** — {:?} ({:?}, confidence {:.0}%, surprise {:.0}%)",
                 se.from,
                 se.to,
                 se.kind,
                 se.confidence,
-                se.confidence_score * 100.0
+                se.confidence_score * 100.0,
+                se.surprise * 100.0
+            )?;
+        }
+        writeln!(w)?;
+    }
+    Ok(())
+}
+
+fn write_ambiguous(
+    w: &mut impl Write,
+    ambiguous: &[ambiguous_edges::AmbiguousEdge],
+) -> anyhow::Result<()> {
+    writeln!(w, "## Ambiguous Edges\n")?;
+    if ambiguous.is_empty() {
+        writeln!(w, "_No ambiguous edges found._\n")?;
+    } else {
+        writeln!(
+            w,
+            "{} edges flagged AMBIGUOUS — review for accuracy:\n",
+            ambiguous.len()
+        )?;
+        for ae in ambiguous {
+            writeln!(
+                w,
+                "- **{}** → **{}** — {:?} (confidence {:.0}%)",
+                ae.from,
+                ae.to,
+                ae.kind,
+                ae.confidence_score * 100.0
             )?;
         }
         writeln!(w)?;

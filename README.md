@@ -79,12 +79,22 @@ Options:
 ### Query Command
 
 ```bash
-graphify-rs query <QUESTION> [OPTIONS]
+graphify-rs query search <QUESTION> [OPTIONS]
+graphify-rs query path <FROM> <TO> [OPTIONS]
+graphify-rs query explain <LABEL> [OPTIONS]
 
-Options:
+Subcommands:
+  search    Search the graph with a natural language query
+  path      Find shortest path between two nodes
+  explain   Show full details of a node and its connections
+
+Search Options:
   -g, --graph-dir <DIR>  Graph data directory [default: ./graph_data]
       --dfs              Use DFS traversal instead of BFS
       --budget <N>       Max token budget [default: 1500]
+
+Path/Explain Options:
+  -g, --graph-dir <DIR>  Graph data directory [default: ./graph_data]
 ```
 
 ### Export Command

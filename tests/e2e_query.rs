@@ -1,5 +1,5 @@
 //! E2E tests for the Query command — keyword search, BFS/DFS traversal,
-//! token budget, community lookup, and query memory.
+//! token budget, community lookup, query memory, path finding, and explain.
 
 mod common;
 
@@ -51,6 +51,7 @@ fn build_query_graph() -> KnowledgeGraph {
         kind: EdgeKind::Imports,
         confidence: Confidence::Extracted,
         confidence_score: 1.0,
+        weight: 1.0,
         source_file: Some("main.py".into()),
         source_location: None,
     });
@@ -58,6 +59,7 @@ fn build_query_graph() -> KnowledgeGraph {
         kind: EdgeKind::Calls,
         confidence: Confidence::Extracted,
         confidence_score: 0.9,
+        weight: 0.9,
         source_file: Some("auth.py".into()),
         source_location: None,
     });
@@ -65,6 +67,7 @@ fn build_query_graph() -> KnowledgeGraph {
         kind: EdgeKind::Documents,
         confidence: Confidence::Inferred,
         confidence_score: 0.7,
+        weight: 0.7,
         source_file: None,
         source_location: None,
     });
@@ -87,12 +90,11 @@ fn test_query_basic() {
 
     let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
         .unwrap()
-        .args(["query", "auth", "--graph-dir", graph_dir.to_str().unwrap()])
+        .args(["query", "search", "auth", "--graph-dir", graph_dir.to_str().unwrap()])
         .assert()
         .success();
 
     let stdout = String::from_utf8_lossy(&cmd.get_output().stdout);
-    // Should find auth_module and show NODE/EDGE lines.
     assert!(stdout.contains("NODE auth_module"), "should contain auth node");
     assert!(stdout.contains("NODE"), "should have at least one NODE line");
 }
@@ -103,10 +105,9 @@ fn test_query_bfs_traversal() {
     let graph = build_query_graph();
     let graph_dir = save_graph(&dir, &graph);
 
-    // BFS from main_py should find auth_module then database (breadth-first).
     let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
         .unwrap()
-        .args(["query", "main", "--graph-dir", graph_dir.to_str().unwrap()])
+        .args(["query", "search", "main", "--graph-dir", graph_dir.to_str().unwrap()])
         .assert()
         .success();
 
@@ -121,11 +122,10 @@ fn test_query_dfs_flag() {
     let graph = build_query_graph();
     let graph_dir = save_graph(&dir, &graph);
 
-    // DFS from main_py with --dfs flag.
     let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
         .unwrap()
         .args([
-            "query", "main", "--dfs",
+            "query", "search", "main", "--dfs",
             "--graph-dir", graph_dir.to_str().unwrap(),
         ])
         .assert()
@@ -133,7 +133,6 @@ fn test_query_dfs_flag() {
 
     let stdout = String::from_utf8_lossy(&cmd.get_output().stdout);
     assert!(stdout.contains("NODE main_py"), "DFS should start with main_py");
-    // DFS follows paths deeply — should still reach auth_module and database.
     assert!(stdout.contains("NODE auth_module"), "DFS should reach auth_module");
 }
 
@@ -143,11 +142,10 @@ fn test_query_token_budget() {
     let graph = build_query_graph();
     let graph_dir = save_graph(&dir, &graph);
 
-    // Very small budget — should truncate.
     let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
         .unwrap()
         .args([
-            "query", "main",
+            "query", "search", "main",
             "--budget", "5",
             "--graph-dir", graph_dir.to_str().unwrap(),
         ])
@@ -155,7 +153,6 @@ fn test_query_token_budget() {
         .success();
 
     let stdout = String::from_utf8_lossy(&cmd.get_output().stdout);
-    // With budget=5, might only fit 1 node. Should show at least the seed.
     assert!(stdout.contains("NODE"), "should have at least one NODE");
 }
 
@@ -165,10 +162,9 @@ fn test_query_node_search() {
     let graph = build_query_graph();
     let graph_dir = save_graph(&dir, &graph);
 
-    // Search for "database" — case-insensitive match.
     let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
         .unwrap()
-        .args(["query", "DATABASE", "--graph-dir", graph_dir.to_str().unwrap()])
+        .args(["query", "search", "DATABASE", "--graph-dir", graph_dir.to_str().unwrap()])
         .assert()
         .success();
 
@@ -182,10 +178,9 @@ fn test_query_community_lookup() {
     let graph = build_query_graph();
     let graph_dir = save_graph(&dir, &graph);
 
-    // "community 0" should return main_py and auth_module.
     let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
         .unwrap()
-        .args(["query", "community 0", "--graph-dir", graph_dir.to_str().unwrap()])
+        .args(["query", "search", "community 0", "--graph-dir", graph_dir.to_str().unwrap()])
         .assert()
         .success();
 
@@ -199,10 +194,9 @@ fn test_query_community_lookup() {
 fn test_query_no_graph_error() {
     let dir = TempDir::new().unwrap();
 
-    // No graph.json in the dir — should error.
     assert_cmd::Command::cargo_bin(common::bin_name())
         .unwrap()
-        .args(["query", "test", "--graph-dir", dir.path().to_str().unwrap()])
+        .args(["query", "search", "test", "--graph-dir", dir.path().to_str().unwrap()])
         .assert()
         .failure()
         .stderr(predicates::str::contains("No graph found"));
@@ -216,7 +210,7 @@ fn test_query_empty_graph() {
 
     let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
         .unwrap()
-        .args(["query", "anything", "--graph-dir", graph_dir.to_str().unwrap()])
+        .args(["query", "search", "anything", "--graph-dir", graph_dir.to_str().unwrap()])
         .assert()
         .success();
 
@@ -229,14 +223,13 @@ fn test_query_custom_graph_dir() {
     let dir = TempDir::new().unwrap();
     let graph = build_query_graph();
 
-    // Save to a custom subdirectory.
     let custom_dir = dir.path().join("custom");
     std::fs::create_dir_all(&custom_dir).unwrap();
     graph.save_to_json(&custom_dir.join("graph.json")).unwrap();
 
     let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
         .unwrap()
-        .args(["query", "auth", "--graph-dir", custom_dir.to_str().unwrap()])
+        .args(["query", "search", "auth", "--graph-dir", custom_dir.to_str().unwrap()])
         .assert()
         .success();
 
@@ -252,11 +245,10 @@ fn test_query_memory() {
 
     assert_cmd::Command::cargo_bin(common::bin_name())
         .unwrap()
-        .args(["query", "auth module", "--graph-dir", graph_dir.to_str().unwrap()])
+        .args(["query", "search", "auth module", "--graph-dir", graph_dir.to_str().unwrap()])
         .assert()
         .success();
 
-    // Check that memory file was created.
     let memory_dir = graph_dir.join("memory");
     assert!(memory_dir.exists(), "memory directory should be created");
 
@@ -266,11 +258,145 @@ fn test_query_memory() {
         .collect();
     assert!(!entries.is_empty(), "should have at least one memory file");
 
-    // Verify memory file content.
     let content = std::fs::read_to_string(entries[0].path()).unwrap();
     assert!(content.contains("query:"), "memory file should have frontmatter");
     assert!(content.contains("auth module"), "memory file should contain the query");
     assert!(content.contains("NODE"), "memory file should contain NODE results");
+}
+
+// --- Path subcommand tests ---
+
+#[test]
+fn test_query_path_basic() {
+    let dir = TempDir::new().unwrap();
+    let graph = build_query_graph();
+    let graph_dir = save_graph(&dir, &graph);
+
+    let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
+        .unwrap()
+        .args([
+            "query", "path", "main_py", "database",
+            "--graph-dir", graph_dir.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    let stdout = String::from_utf8_lossy(&cmd.get_output().stdout);
+    assert!(stdout.contains("main.py"), "should show main_py in path");
+    assert!(stdout.contains("database"), "should show database in path");
+    assert!(stdout.contains("hops"), "should show hop count");
+}
+
+#[test]
+fn test_query_path_not_found() {
+    let dir = TempDir::new().unwrap();
+    let mut graph = build_query_graph();
+    // Add an isolated node with no edges.
+    graph.add_node(Node {
+        id: "isolated".into(),
+        label: "isolated".into(),
+        kind: NodeKind::Code,
+        source_file: None,
+        source_location: None,
+        community: None,
+        metadata: Default::default(),
+    });
+    let graph_dir = save_graph(&dir, &graph);
+
+    let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
+        .unwrap()
+        .args([
+            "query", "path", "database", "isolated",
+            "--graph-dir", graph_dir.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    let stdout = String::from_utf8_lossy(&cmd.get_output().stdout);
+    assert!(stdout.contains("No path found"), "should report no path");
+}
+
+#[test]
+fn test_query_path_same_node() {
+    let dir = TempDir::new().unwrap();
+    let graph = build_query_graph();
+    let graph_dir = save_graph(&dir, &graph);
+
+    let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
+        .unwrap()
+        .args([
+            "query", "path", "main_py", "main_py",
+            "--graph-dir", graph_dir.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    let stdout = String::from_utf8_lossy(&cmd.get_output().stdout);
+    assert!(stdout.contains("0 hops"), "same node should be 0 hops");
+}
+
+// --- Explain subcommand tests ---
+
+#[test]
+fn test_query_explain_basic() {
+    let dir = TempDir::new().unwrap();
+    let graph = build_query_graph();
+    let graph_dir = save_graph(&dir, &graph);
+
+    let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
+        .unwrap()
+        .args([
+            "query", "explain", "main_py",
+            "--graph-dir", graph_dir.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    let stdout = String::from_utf8_lossy(&cmd.get_output().stdout);
+    assert!(stdout.contains("main.py"), "should show node label");
+    assert!(stdout.contains("Code"), "should show node kind");
+    assert!(stdout.contains("Outgoing edges"), "should show outgoing edges");
+    assert!(stdout.contains("Imports"), "should show Imports edge kind");
+}
+
+#[test]
+fn test_query_explain_not_found() {
+    let dir = TempDir::new().unwrap();
+    let graph = build_query_graph();
+    let graph_dir = save_graph(&dir, &graph);
+
+    let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
+        .unwrap()
+        .args([
+            "query", "explain", "nonexistent_node",
+            "--graph-dir", graph_dir.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    let stdout = String::from_utf8_lossy(&cmd.get_output().stdout);
+    assert!(stdout.contains("not found"), "should report node not found");
+}
+
+#[test]
+fn test_query_explain_with_incoming() {
+    let dir = TempDir::new().unwrap();
+    let graph = build_query_graph();
+    let graph_dir = save_graph(&dir, &graph);
+
+    // auth_module has both incoming (from main_py) and outgoing (to database).
+    let cmd = assert_cmd::Command::cargo_bin(common::bin_name())
+        .unwrap()
+        .args([
+            "query", "explain", "auth_module",
+            "--graph-dir", graph_dir.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+
+    let stdout = String::from_utf8_lossy(&cmd.get_output().stdout);
+    assert!(stdout.contains("Incoming edges"), "should show incoming edges");
+    assert!(stdout.contains("Outgoing edges"), "should show outgoing edges");
 }
 
 use predicates;
