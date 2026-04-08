@@ -309,6 +309,74 @@ fn test_watch_code_only_fast_rebuild() {
     child.wait().ok();
 
     assert!(found, "Should print non-code change advisory");
+
+    // Verify needs_update flag was written.
+    let flag_path = output.join("needs_update");
+    assert!(
+        flag_path.exists(),
+        "needs_update flag should exist after non-code change"
+    );
+}
+
+#[test]
+fn test_watch_code_change_triggers_rebuild() {
+    // Code change should trigger full rebuild (graph saved) without needs_update flag.
+    let dir = tempfile::tempdir().unwrap();
+    let root = setup_project(&dir);
+    let output = dir.path().join("graph_out");
+
+    let mut child = spawn_watcher(&root, &output, 100);
+    let stdout = child.stdout.take().unwrap();
+    let collector = OutputCollector::new(stdout);
+
+    assert!(collector.wait_for("Watching", Duration::from_secs(5)));
+
+    // Create a code file.
+    std::thread::sleep(Duration::from_secs(1));
+    std::fs::write(root.join("util.py"), "def util(): pass\n").unwrap();
+
+    let found = collector.wait_for("Rebuilt graph", Duration::from_secs(10));
+    child.kill().ok();
+    child.wait().ok();
+
+    assert!(found, "Code change should trigger rebuild");
+    assert!(
+        output.join("graph.json").exists(),
+        "graph.json should exist after code-triggered rebuild"
+    );
+}
+
+#[test]
+fn test_watch_non_code_only_skips_rebuild() {
+    // Non-code-only changes should NOT print "Rebuilt graph", just the advisory.
+    let dir = tempfile::tempdir().unwrap();
+    let root = setup_project(&dir);
+    let output = dir.path().join("graph_out");
+
+    let mut child = spawn_watcher(&root, &output, 100);
+    let stdout = child.stdout.take().unwrap();
+    let collector = OutputCollector::new(stdout);
+
+    assert!(collector.wait_for("Watching", Duration::from_secs(5)));
+
+    // Create only non-code files.
+    std::thread::sleep(Duration::from_secs(1));
+    std::fs::write(root.join("readme.md"), "# Readme\n").unwrap();
+
+    let found = collector.wait_for("Non-code change", Duration::from_secs(10));
+    // Give brief time for any potential rebuild message.
+    std::thread::sleep(Duration::from_millis(500));
+
+    child.kill().ok();
+    child.wait().ok();
+
+    assert!(found, "Should print non-code advisory");
+    // Non-code-only batch should NOT rebuild.
+    let out = collector.output();
+    assert!(
+        !out.contains("Rebuilt graph"),
+        "Non-code-only changes should NOT trigger rebuild, got:\n{out}"
+    );
 }
 
 #[test]

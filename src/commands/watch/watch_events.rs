@@ -1,8 +1,23 @@
 //! Watch event filtering — skip output dir, hidden files, unsupported extensions.
+//! Also classifies files as code vs non-code for differential rebuild behavior.
 
 use crate::commands::build_discovery::classify_file;
+use crate::graph::NodeKind;
 use notify_debouncer_mini::DebouncedEventKind;
 use std::path::{Path, PathBuf};
+
+/// Check if a file path is a code file (delegates to classify_file).
+pub(super) fn is_code_file(path: &Path) -> bool {
+    matches!(classify_file(path), Some(NodeKind::Code))
+}
+
+/// Check if a file path is a non-code file (document, paper, or image).
+pub(super) fn is_non_code_file(path: &Path) -> bool {
+    matches!(
+        classify_file(path),
+        Some(NodeKind::Document | NodeKind::Paper | NodeKind::Image)
+    )
+}
 
 /// Classifies a file change event.
 #[derive(Debug, Clone)]

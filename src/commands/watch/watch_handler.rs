@@ -1,24 +1,21 @@
 //! Watch change handler — update graph, re-cluster, save on file changes.
+//! Code changes trigger full rebuild; non-code changes write a `needs_update` flag.
 
 use crate::cluster;
 use crate::commands::build_discovery::classify_file;
 use crate::graph::{KnowledgeGraph, Node};
 use crate::parser::ParserRegistry;
-use super::watch_events::ChangeKind;
+use super::watch_events::{ChangeKind, is_code_file, is_non_code_file};
 use std::path::Path;
 use std::time::Instant;
 
 use crate::commands::watch::watch_println;
 
-/// Tree-sitter supported code extensions for fast AST-only rebuild.
-fn is_code_ext(ext: &str) -> bool {
-    matches!(
-        ext,
-        "rs" | "py" | "ts" | "tsx" | "js" | "jsx" | "go" | "java" | "c" | "h" | "cpp"
-    )
-}
+/// Name of the flag file written when non-code changes are detected.
+const NEEDS_UPDATE_FLAG: &str = "needs_update";
 
-/// Handle detected file changes: update graph, re-cluster, save.
+/// Handle detected file changes: code changes trigger full rebuild,
+/// non-code-only changes write `needs_update` flag + notification.
 pub(super) fn handle_changes(
     changes: &[(std::path::PathBuf, ChangeKind)],
     graph: &mut KnowledgeGraph,
@@ -27,8 +24,19 @@ pub(super) fn handle_changes(
     graph_json: &Path,
 ) {
     let start = Instant::now();
+    let mut has_code = false;
     let mut has_non_code = false;
 
+    // Classify changes.
+    for (path, _) in changes {
+        if is_code_file(path) {
+            has_code = true;
+        } else if is_non_code_file(path) {
+            has_non_code = true;
+        }
+    }
+
+    // Process all changes (upsert/delete nodes).
     for (path, kind) in changes {
         let file_id = file_id_from_path(path, root);
 
@@ -52,7 +60,6 @@ pub(super) fn handle_changes(
                 };
                 let relative = path.strip_prefix(root).unwrap_or(path);
 
-                // Upsert file node (update existing if already in graph).
                 let node = Node {
                     id: file_id.clone(),
                     label: relative.to_string_lossy().to_string(),
@@ -77,8 +84,6 @@ pub(super) fn handle_changes(
                             graph.add_edge(&from, &to, edge);
                         }
                     }
-                } else if !is_code_ext(ext) {
-                    has_non_code = true;
                 }
             }
             ChangeKind::Deleted => {
@@ -87,23 +92,35 @@ pub(super) fn handle_changes(
         }
     }
 
-    // Re-cluster and save.
-    let (communities, _modularity) = cluster::cluster_graph(graph);
-    if let Err(e) = graph.save_to_json(graph_json) {
-        tracing::error!("Failed to save graph: {e}");
-        return;
+    if has_code {
+        // Code changes: full rebuild (re-cluster + save).
+        let (communities, _modularity) = cluster::cluster_graph(graph);
+        if let Err(e) = graph.save_to_json(graph_json) {
+            tracing::error!("Failed to save graph: {e}");
+            return;
+        }
+
+        let elapsed = start.elapsed();
+        watch_println(&format!(
+            "Rebuilt graph: {} nodes, {} edges, {} communities ({:.0}ms)",
+            graph.node_count(),
+            graph.edge_count(),
+            communities,
+            elapsed.as_secs_f64() * 1000.0
+        ));
     }
 
-    let elapsed = start.elapsed();
-    watch_println(&format!(
-        "Rebuilt graph: {} nodes, {} edges, {} communities ({:.0}ms)",
-        graph.node_count(),
-        graph.edge_count(),
-        communities,
-        elapsed.as_secs_f64() * 1000.0
-    ));
-
-    if has_non_code {
+    if has_non_code && !has_code {
+        // Non-code-only changes: write needs_update flag, skip rebuild.
+        let flag_path = graph_json.parent().unwrap_or(Path::new(".")).join(NEEDS_UPDATE_FLAG);
+        if let Err(e) = std::fs::write(&flag_path, "1") {
+            tracing::error!("Failed to write needs_update flag: {e}");
+        }
+        watch_println("Non-code change detected. Run `build --update` for full re-extraction.");
+    } else if has_non_code && has_code {
+        // Mixed batch: rebuilt for code, but flag non-code too.
+        let flag_path = graph_json.parent().unwrap_or(Path::new(".")).join(NEEDS_UPDATE_FLAG);
+        let _ = std::fs::write(&flag_path, "1");
         watch_println("Non-code change detected. Run `build --update` for full re-extraction.");
     }
 }

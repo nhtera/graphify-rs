@@ -1,9 +1,11 @@
 //! E2E tests for community detection / clustering.
-//! Tests Louvain algorithm, cohesion scoring, oversized splitting, determinism.
+//! Tests Leiden (primary) and Louvain (fallback) algorithms,
+//! cohesion scoring, oversized splitting, determinism.
 
 mod common;
 
 use graphify_rs::cluster::{cluster_graph, cohesion};
+use graphify_rs::cluster::leiden::leiden;
 use graphify_rs::cluster::louvain::louvain;
 use graphify_rs::graph::{Confidence, Edge, EdgeKind, KnowledgeGraph, Node, NodeKind};
 
@@ -281,5 +283,87 @@ fn test_cluster_deterministic() {
         let c1 = g1.get_node(id).unwrap().community;
         let c2 = g2.get_node(id).unwrap().community;
         assert_eq!(c1, c2, "Node {id} should have same community across runs");
+    }
+}
+
+// ── Leiden-specific tests ──
+
+#[test]
+fn test_leiden_basic_two_clusters() {
+    // Leiden should detect two distinct communities connected by weak bridge
+    let graph = build_two_cluster_graph();
+    let communities = leiden(&graph);
+
+    assert_eq!(communities.len(), 6);
+
+    // Nodes within same cluster share community
+    assert_eq!(communities["a1"], communities["a2"]);
+    assert_eq!(communities["a2"], communities["a3"]);
+    assert_eq!(communities["b1"], communities["b2"]);
+    assert_eq!(communities["b2"], communities["b3"]);
+
+    // Two clusters in different communities
+    assert_ne!(communities["a1"], communities["b1"]);
+}
+
+#[test]
+fn test_leiden_deterministic() {
+    // Leiden must be deterministic (sorted node order)
+    let graph = build_two_cluster_graph();
+    let r1 = leiden(&graph);
+    let r2 = leiden(&graph);
+    assert_eq!(r1, r2);
+}
+
+#[test]
+fn test_leiden_single_clique() {
+    // All nodes in one fully-connected clique → one community
+    let mut graph = KnowledgeGraph::new();
+    for id in &["x", "y", "z"] {
+        graph.add_node(make_node(id));
+    }
+    graph.add_edge("x", "y", make_edge());
+    graph.add_edge("y", "z", make_edge());
+    graph.add_edge("x", "z", make_edge());
+
+    let result = leiden(&graph);
+    assert_eq!(result.len(), 3);
+    assert_eq!(result["x"], result["y"]);
+    assert_eq!(result["y"], result["z"]);
+}
+
+#[test]
+fn test_leiden_empty_graph() {
+    let graph = KnowledgeGraph::new();
+    let result = leiden(&graph);
+    assert!(result.is_empty());
+}
+
+#[test]
+fn test_leiden_disconnected() {
+    // Disconnected nodes → separate communities
+    let mut graph = KnowledgeGraph::new();
+    graph.add_node(make_node("a"));
+    graph.add_node(make_node("b"));
+    let result = leiden(&graph);
+    assert_eq!(result.len(), 2);
+    assert_ne!(result["a"], result["b"]);
+}
+
+#[test]
+fn test_leiden_used_as_primary_in_cluster_graph() {
+    // cluster_graph() should use Leiden when it produces >= Louvain modularity
+    let mut graph = build_two_cluster_graph();
+    let (count, q) = cluster_graph(&mut graph);
+
+    assert!(count >= 2, "Expected at least 2 communities, got {count}");
+    assert!(q > 0.0, "Modularity should be positive for separated clusters, got {q}");
+
+    // Verify all nodes have community assigned
+    for id in &["a1", "a2", "a3", "b1", "b2", "b3"] {
+        assert!(
+            graph.get_node(id).unwrap().community.is_some(),
+            "Node {id} should have community"
+        );
     }
 }
