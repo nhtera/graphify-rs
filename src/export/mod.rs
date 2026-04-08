@@ -1,3 +1,61 @@
 //! Multi-format export: JSON, HTML, Obsidian, GraphML, Neo4j, SVG.
 //!
-//! Not yet implemented.
+//! Each format is in its own submodule. The `export_graph` dispatcher
+//! validates format and delegates to the appropriate writer.
+
+pub mod graphml;
+pub mod html;
+pub mod json;
+pub mod neo4j;
+pub mod obsidian;
+pub mod svg;
+
+use crate::graph::KnowledgeGraph;
+use std::path::Path;
+
+/// Supported export formats.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExportFormat {
+    Json,
+    Html,
+    GraphMl,
+    Obsidian,
+    Svg,
+    Neo4j,
+}
+
+impl ExportFormat {
+    /// Parse format string (case-insensitive).
+    pub fn from_str_loose(s: &str) -> Option<Self> {
+        match s.to_lowercase().as_str() {
+            "json" => Some(Self::Json),
+            "html" => Some(Self::Html),
+            "graphml" => Some(Self::GraphMl),
+            "obsidian" => Some(Self::Obsidian),
+            "svg" => Some(Self::Svg),
+            "neo4j" | "cypher" => Some(Self::Neo4j),
+            _ => None,
+        }
+    }
+
+    /// All valid format names (for error messages).
+    pub fn valid_names() -> &'static [&'static str] {
+        &["json", "html", "graphml", "obsidian", "svg", "neo4j"]
+    }
+}
+
+/// Export a knowledge graph to the specified format.
+pub fn export_graph(
+    graph: &KnowledgeGraph,
+    format: &ExportFormat,
+    output: &Path,
+) -> anyhow::Result<()> {
+    match format {
+        ExportFormat::Json => json::export(graph, output),
+        ExportFormat::Html => html::export(graph, output),
+        ExportFormat::GraphMl => graphml::export(graph, output),
+        ExportFormat::Obsidian => obsidian::export(graph, output),
+        ExportFormat::Svg => svg::export(graph, output),
+        ExportFormat::Neo4j => neo4j::export(graph, output),
+    }
+}

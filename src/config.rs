@@ -16,6 +16,22 @@ pub struct GlobalConfig {
     pub verbose: bool,
     /// Log level filter (e.g., "info", "debug", "trace").
     pub log_level: String,
+    /// LLM integration settings (optional, deferred).
+    #[serde(default)]
+    pub llm: LlmConfig,
+}
+
+/// LLM integration configuration (fields are optional; LLM features deferred).
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct LlmConfig {
+    /// API key for the LLM provider.
+    pub api_key: Option<String>,
+    /// Model identifier (e.g., "claude-3-sonnet").
+    pub model: Option<String>,
+    /// Base URL for the LLM API endpoint.
+    pub base_url: Option<String>,
+    /// Maximum tokens per request.
+    pub max_tokens: Option<usize>,
 }
 
 impl Default for GlobalConfig {
@@ -25,6 +41,7 @@ impl Default for GlobalConfig {
             jobs: None,
             verbose: false,
             log_level: "info".to_string(),
+            llm: LlmConfig::default(),
         }
     }
 }

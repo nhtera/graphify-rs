@@ -160,8 +160,14 @@ Environment variables: `GRAPHIFY_OUTPUT`, `GRAPHIFY_JOBS`.
 # Check compilation
 cargo check
 
-# Run tests
+# Run all tests (unit + E2E)
 cargo test
+
+# Run unit tests only
+cargo test --lib
+
+# Run E2E tests only
+cargo test --test '*'
 
 # Run with tracing
 RUST_LOG=debug cargo run -- build .
@@ -169,6 +175,36 @@ RUST_LOG=debug cargo run -- build .
 # Build release
 cargo build --release
 ```
+
+## Testing
+
+The project includes a comprehensive test suite:
+
+### Unit Tests (5 tests)
+- **File classification** — Markdown, Rust, unknown extensions
+- **Sensitive file filtering** — Env files, credentials detection
+
+### E2E Tests (97 active, 99 planned)
+15 test modules covering:
+- **CLI** — Argument parsing, help output, error handling
+- **Build command** — File discovery, hashing, graph node creation, incremental mode
+- **Add command** — URL/file/paper ingestion (planned)
+- **Query command** — Graph traversal, search queries (partial)
+- **Report generation** — God nodes, surprising connections, communities (planned)
+- **Export formats** — JSON, HTML, Obsidian, GraphML, Neo4j (partial)
+- **Graph operations** — Node/edge management, clustering
+- **Configuration** — TOML parsing, CLI override precedence
+- **Security** — Sensitive file filtering, path traversal prevention, URL validation
+- **Watch mode** — Incremental file change detection (planned)
+- **Lint** — Graph consistency checks
+- **Parser integration** — Multi-language code parsing (partial)
+
+### Test Infrastructure
+- **shared helpers** — `tests/common/mod.rs` with setup/teardown utilities
+- **fixtures** — Sample project + graph JSON in `tests/fixtures/`
+- **Dev dependencies** — assert_cmd, predicates for CLI assertions; tempfile for temp directories
+
+Run `cargo test -- --nocapture` to see detailed test output.
 
 ## Tech Stack
 

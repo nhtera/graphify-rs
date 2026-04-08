@@ -1,6 +1,8 @@
 //! Report command — generate GRAPH_REPORT.md with god nodes & insights.
 
-use std::path::PathBuf;
+use crate::graph::KnowledgeGraph;
+use crate::report::generate_report;
+use std::path::{Path, PathBuf};
 
 /// Arguments for the `report` subcommand.
 #[derive(clap::Args, Debug)]
@@ -18,6 +20,36 @@ pub struct ReportArgs {
     pub verbose: bool,
 }
 
-pub async fn run(_args: ReportArgs) -> anyhow::Result<()> {
-    todo!("Report command not yet implemented")
+pub async fn run(args: ReportArgs) -> anyhow::Result<()> {
+    let graph_json = args.graph_dir.join("graph.json");
+    if !graph_json.exists() {
+        anyhow::bail!(
+            "No graph.json found in '{}'. Run `graphify-rs build` first.",
+            args.graph_dir.display()
+        );
+    }
+
+    let graph = KnowledgeGraph::load_from_json(&graph_json)?;
+
+    let output = args
+        .output
+        .unwrap_or_else(|| default_output(&args.graph_dir));
+
+    // Create parent directory if needed.
+    if let Some(parent) = output.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    generate_report(&graph, &output)?;
+
+    if args.verbose {
+        println!("Report written to {}", output.display());
+    }
+
+    Ok(())
+}
+
+/// Default output path: `graph_dir/GRAPH_REPORT.md`.
+fn default_output(graph_dir: &Path) -> PathBuf {
+    graph_dir.join("GRAPH_REPORT.md")
 }

@@ -1,0 +1,170 @@
+//! Incremental processing cache — SHA256 content hashing to skip unchanged files.
+
+use anyhow::Context;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::HashMap;
+use std::path::Path;
+
+/// Incremental cache tracking file content hashes and associated graph data.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IncrementalCache {
+    /// Cache format version.
+    pub version: u32,
+    /// Map from relative file path to cache entry.
+    pub files: HashMap<String, CacheEntry>,
+}
+
+/// Per-file cache entry with content hash and graph node references.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CacheEntry {
+    /// SHA256 hex digest of file contents.
+    pub sha256: String,
+    /// Primary node ID for this file in the graph.
+    pub node_id: String,
+    /// All node IDs produced from this file (file node + symbols).
+    #[serde(default)]
+    pub nodes: Vec<String>,
+    /// Edges produced from this file: (source, target, kind).
+    #[serde(default)]
+    pub edges: Vec<(String, String, String)>,
+}
+
+impl IncrementalCache {
+    /// Create a new empty cache.
+    pub fn new() -> Self {
+        Self {
+            version: 1,
+            files: HashMap::new(),
+        }
+    }
+
+    /// Load cache from a JSON file. Returns empty cache if file doesn't exist.
+    pub fn load(path: &Path) -> anyhow::Result<Self> {
+        if !path.exists() {
+            return Ok(Self::new());
+        }
+        let content = std::fs::read_to_string(path)
+            .context("Failed to read cache file")?;
+        let cache: Self = serde_json::from_str(&content)
+            .context("Failed to parse cache file")?;
+        Ok(cache)
+    }
+
+    /// Save cache to a JSON file.
+    pub fn save(&self, path: &Path) -> anyhow::Result<()> {
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)
+                .context("Failed to create cache directory")?;
+        }
+        let content = serde_json::to_string_pretty(self)
+            .context("Failed to serialize cache")?;
+        std::fs::write(path, content)
+            .context("Failed to write cache file")?;
+        Ok(())
+    }
+
+    /// Check if a file is unchanged (hash matches cached value).
+    pub fn is_unchanged(&self, rel_path: &str, hash: &str) -> bool {
+        self.files
+            .get(rel_path)
+            .is_some_and(|entry| entry.sha256 == hash)
+    }
+
+    /// Update cache entry for a file.
+    pub fn update(&mut self, rel_path: &str, hash: &str, node_id: &str) {
+        self.files.insert(
+            rel_path.to_string(),
+            CacheEntry {
+                sha256: hash.to_string(),
+                node_id: node_id.to_string(),
+                nodes: vec![node_id.to_string()],
+                edges: Vec::new(),
+            },
+        );
+    }
+
+    /// Find files in cache that no longer exist on disk.
+    /// Returns relative paths of deleted files.
+    pub fn removed_files(&self, current_files: &[&str]) -> Vec<String> {
+        self.files
+            .keys()
+            .filter(|cached| !current_files.contains(&cached.as_str()))
+            .cloned()
+            .collect()
+    }
+
+    /// Get the node ID for a cached file.
+    pub fn node_id(&self, rel_path: &str) -> Option<&str> {
+        self.files.get(rel_path).map(|e| e.node_id.as_str())
+    }
+}
+
+impl Default for IncrementalCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Compute SHA256 hash of file contents. Returns hex-encoded hash string.
+pub fn hash_file_contents(path: &Path) -> anyhow::Result<String> {
+    let content = std::fs::read(path)?;
+    let hash = Sha256::digest(&content);
+    let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+    Ok(hex)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::TempDir;
+
+    #[test]
+    fn test_cache_new_is_empty() {
+        let cache = IncrementalCache::new();
+        assert!(cache.files.is_empty());
+        assert_eq!(cache.version, 1);
+    }
+
+    #[test]
+    fn test_cache_update_and_check() {
+        let mut cache = IncrementalCache::new();
+        cache.update("src/main.rs", "abc123", "src_main_rs");
+
+        assert!(cache.is_unchanged("src/main.rs", "abc123"));
+        assert!(!cache.is_unchanged("src/main.rs", "different"));
+        assert!(!cache.is_unchanged("nonexistent.rs", "abc123"));
+    }
+
+    #[test]
+    fn test_cache_removed_files() {
+        let mut cache = IncrementalCache::new();
+        cache.update("a.rs", "h1", "a_rs");
+        cache.update("b.rs", "h2", "b_rs");
+        cache.update("c.rs", "h3", "c_rs");
+
+        let current = vec!["a.rs", "c.rs"];
+        let removed = cache.removed_files(&current);
+        assert_eq!(removed, vec!["b.rs"]);
+    }
+
+    #[test]
+    fn test_cache_save_and_load() {
+        let dir = TempDir::new().unwrap();
+        let cache_path = dir.path().join(".graphify_cache.json");
+
+        let mut cache = IncrementalCache::new();
+        cache.update("src/main.rs", "abc123", "src_main_rs");
+        cache.save(&cache_path).unwrap();
+
+        let loaded = IncrementalCache::load(&cache_path).unwrap();
+        assert!(loaded.is_unchanged("src/main.rs", "abc123"));
+        assert_eq!(loaded.version, 1);
+    }
+
+    #[test]
+    fn test_cache_load_nonexistent() {
+        let cache = IncrementalCache::load(Path::new("/nonexistent/cache.json")).unwrap();
+        assert!(cache.files.is_empty());
+    }
+}

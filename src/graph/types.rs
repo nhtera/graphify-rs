@@ -1,6 +1,7 @@
 //! Node, Edge, and supporting types for the knowledge graph.
 
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// Kind of node in the knowledge graph.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -79,6 +80,9 @@ pub struct Node {
     pub source_location: Option<String>,
     /// Community ID assigned by clustering (None until clustered).
     pub community: Option<u32>,
+    /// Arbitrary key-value metadata (author, community labels, etc.).
+    #[serde(default)]
+    pub metadata: HashMap<String, String>,
 }
 
 /// An edge in the knowledge graph.

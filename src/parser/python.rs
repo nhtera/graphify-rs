@@ -1,0 +1,166 @@
+//! Python AST extractor — def, class, import, from...import.
+
+use super::extractor::{collect_nodes_of_kind, get_name, has_ancestor_of_kind, node_text, symbol_id};
+use super::{make_extracted_edge, make_symbol_node, ParseResult};
+use crate::graph::EdgeKind;
+use tree_sitter::Node as TsNode;
+
+/// Extract symbols and relationships from a Python source file AST.
+pub fn extract(root: TsNode, source: &[u8], file_id: &str) -> ParseResult {
+    let mut result = ParseResult::default();
+
+    extract_functions(&mut result, root, source, file_id);
+    extract_classes(&mut result, root, source, file_id);
+    extract_imports(&mut result, root, source, file_id);
+
+    result
+}
+
+fn extract_functions(result: &mut ParseResult, root: TsNode, source: &[u8], file_id: &str) {
+    for node in collect_nodes_of_kind(root, &["function_definition"]) {
+        // Skip methods inside class definitions — handled by extract_classes
+        if has_ancestor_of_kind(node, &["class_definition"]) {
+            continue;
+        }
+        let Some(name) = get_name(node, source) else {
+            continue;
+        };
+        let id = symbol_id(file_id, name);
+        let line = node.start_position().row + 1;
+        result
+            .nodes
+            .push(make_symbol_node(&id, name, file_id, line));
+        result.edges.push((
+            file_id.to_string(),
+            id,
+            make_extracted_edge(EdgeKind::Contains, file_id),
+        ));
+    }
+}
+
+fn extract_classes(result: &mut ParseResult, root: TsNode, source: &[u8], file_id: &str) {
+    for node in collect_nodes_of_kind(root, &["class_definition"]) {
+        let Some(name) = get_name(node, source) else {
+            continue;
+        };
+        let class_id = symbol_id(file_id, name);
+        let line = node.start_position().row + 1;
+        result
+            .nodes
+            .push(make_symbol_node(&class_id, name, file_id, line));
+        result.edges.push((
+            file_id.to_string(),
+            class_id.clone(),
+            make_extracted_edge(EdgeKind::Contains, file_id),
+        ));
+
+        // Extract superclasses from argument_list
+        if let Some(args) = node.child_by_field_name("superclasses") {
+            for i in 0..args.named_child_count() as u32 {
+                if let Some(arg) = args.named_child(i) {
+                    let base_name = node_text(arg, source);
+                    if !base_name.is_empty() {
+                        let base_id = symbol_id(file_id, base_name);
+                        result.edges.push((
+                            class_id.clone(),
+                            base_id,
+                            make_extracted_edge(EdgeKind::Extends, file_id),
+                        ));
+                    }
+                }
+            }
+        }
+
+        // Extract methods inside the class
+        let methods = collect_nodes_of_kind(node, &["function_definition"]);
+        for method in methods {
+            let Some(method_name) = get_name(method, source) else {
+                continue;
+            };
+            let method_id = symbol_id(file_id, &format!("{name}_{method_name}"));
+            let method_line = method.start_position().row + 1;
+            result
+                .nodes
+                .push(make_symbol_node(&method_id, method_name, file_id, method_line));
+            result.edges.push((
+                class_id.clone(),
+                method_id,
+                make_extracted_edge(EdgeKind::Contains, file_id),
+            ));
+        }
+    }
+}
+
+fn extract_imports(result: &mut ParseResult, root: TsNode, source: &[u8], file_id: &str) {
+    // import x, import x.y
+    for node in collect_nodes_of_kind(root, &["import_statement"]) {
+        let text = node_text(node, source);
+        let module = text.trim_start_matches("import ").trim();
+        if !module.is_empty() {
+            let target_id = module.replace('.', "_").to_lowercase();
+            result.edges.push((
+                file_id.to_string(),
+                target_id,
+                make_extracted_edge(EdgeKind::Imports, file_id),
+            ));
+        }
+    }
+
+    // from x import y
+    for node in collect_nodes_of_kind(root, &["import_from_statement"]) {
+        if let Some(module_node) = node.child_by_field_name("module_name") {
+            let module = node_text(module_node, source);
+            if !module.is_empty() {
+                let target_id = module.replace('.', "_").to_lowercase();
+                result.edges.push((
+                    file_id.to_string(),
+                    target_id,
+                    make_extracted_edge(EdgeKind::ImportsFrom, file_id),
+                ));
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tree_sitter::Parser;
+
+    fn parse_python(source: &str) -> ParseResult {
+        let mut parser = Parser::new();
+        let lang: tree_sitter::Language = tree_sitter_python::LANGUAGE.into();
+        parser.set_language(&lang).unwrap();
+        let tree = parser.parse(source, None).unwrap();
+        extract(tree.root_node(), source.as_bytes(), "test_py")
+    }
+
+    #[test]
+    fn test_extract_function() {
+        let result = parse_python("def hello():\n    pass\n\ndef world():\n    pass");
+        assert_eq!(result.nodes.len(), 2);
+        assert!(result.nodes.iter().any(|n| n.label == "hello"));
+    }
+
+    #[test]
+    fn test_extract_class() {
+        let result = parse_python("class Foo:\n    def bar(self):\n        pass");
+        // Class + scoped method (bar not duplicated as standalone)
+        assert!(result.nodes.iter().any(|n| n.label == "Foo"));
+        assert!(result.nodes.iter().any(|n| n.label == "bar"));
+        // bar should only appear once (as scoped method, not standalone)
+        let bar_count = result.nodes.iter().filter(|n| n.label == "bar").count();
+        assert_eq!(bar_count, 1, "bar should not be duplicated");
+    }
+
+    #[test]
+    fn test_extract_import() {
+        let result = parse_python("import os\nfrom collections import OrderedDict");
+        let import_edges: Vec<_> = result
+            .edges
+            .iter()
+            .filter(|(_, _, e)| e.kind == EdgeKind::Imports || e.kind == EdgeKind::ImportsFrom)
+            .collect();
+        assert!(import_edges.len() >= 2);
+    }
+}

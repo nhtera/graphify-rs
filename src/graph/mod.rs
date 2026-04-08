@@ -8,8 +8,10 @@ mod types;
 pub use types::{Confidence, Edge, EdgeKind, Node, NodeKind};
 
 use petgraph::stable_graph::{EdgeIndex, NodeIndex, StableGraph};
-use petgraph::Directed;
-use std::collections::HashMap;
+use petgraph::visit::{EdgeRef, IntoEdgeReferences};
+use petgraph::{Directed, Direction};
+use serde::Deserialize;
+use std::collections::{HashMap, HashSet};
 
 /// The core knowledge graph — wraps petgraph StableGraph (directed).
 /// Directed edges preserve semantic fidelity (calls, imports, extends).
@@ -33,6 +35,22 @@ impl KnowledgeGraph {
     /// Add a node. Returns NodeIndex. If node with same ID exists, returns existing index.
     pub fn add_node(&mut self, node: Node) -> NodeIndex {
         if let Some(&idx) = self.node_index.get(&node.id) {
+            return idx;
+        }
+        let id = node.id.clone();
+        let idx = self.graph.add_node(node);
+        self.node_index.insert(id, idx);
+        idx
+    }
+
+    /// Add or update a node. If a node with the same ID exists, replace its data
+    /// (preserving the NodeIndex and all connected edges). Returns NodeIndex.
+    pub fn upsert_node(&mut self, node: Node) -> NodeIndex {
+        if let Some(&idx) = self.node_index.get(&node.id) {
+            // Update existing node in-place.
+            if let Some(existing) = self.graph.node_weight_mut(idx) {
+                *existing = node;
+            }
             return idx;
         }
         let id = node.id.clone();
@@ -68,6 +86,59 @@ impl KnowledgeGraph {
     /// Get underlying petgraph reference (for algorithms).
     pub fn inner(&self) -> &StableGraph<Node, Edge, Directed> {
         &self.graph
+    }
+
+    /// Remove a node by its string ID.
+    /// StableGraph automatically removes all connected edges.
+    /// Returns the removed Node, or None if not found.
+    pub fn remove_node(&mut self, id: &str) -> Option<Node> {
+        let idx = self.node_index.remove(id)?;
+        self.graph.remove_node(idx)
+    }
+
+    /// Remove a single edge by its EdgeIndex.
+    /// Returns the removed Edge, or None if not found.
+    pub fn remove_edge(&mut self, edge_index: EdgeIndex) -> Option<Edge> {
+        self.graph.remove_edge(edge_index)
+    }
+
+    /// Get all neighbors regardless of edge direction (union of incoming + outgoing).
+    /// Used for clustering queries on the directed graph.
+    /// Returns empty vec if node not found.
+    pub fn neighbors_undirected(&self, id: &str) -> Vec<&Node> {
+        let Some(&idx) = self.node_index.get(id) else {
+            return vec![];
+        };
+
+        // Collect unique neighbor indices from both directions
+        let mut seen = HashSet::new();
+        for neighbor in self.graph.neighbors_directed(idx, Direction::Outgoing) {
+            seen.insert(neighbor);
+        }
+        for neighbor in self.graph.neighbors_directed(idx, Direction::Incoming) {
+            seen.insert(neighbor);
+        }
+
+        seen.into_iter()
+            .filter_map(|n| self.graph.node_weight(n))
+            .collect()
+    }
+
+    /// Merge another graph into this one.
+    /// Nodes are deduplicated by ID (existing nodes are kept).
+    /// All edges from the other graph are added.
+    pub fn merge(&mut self, other: &KnowledgeGraph) {
+        // Add all nodes from other (dedup by ID)
+        for node in other.graph.node_weights() {
+            self.add_node(node.clone());
+        }
+
+        // Add all edges from other
+        for edge_ref in other.graph.edge_references() {
+            let source = &other.graph[edge_ref.source()].id;
+            let target = &other.graph[edge_ref.target()].id;
+            self.add_edge(source, target, edge_ref.weight().clone());
+        }
     }
 
     /// Serialize graph to JSON and write to file.
@@ -115,6 +186,97 @@ impl KnowledgeGraph {
         serde_json::to_writer_pretty(file, &json)?;
 
         Ok(())
+    }
+
+    /// Load a knowledge graph from a previously saved JSON file.
+    /// Reconstructs the full graph including the node_index lookup map.
+    pub fn load_from_json(path: &std::path::Path) -> anyhow::Result<Self> {
+        /// Deserialization struct matching save format.
+        #[derive(Deserialize)]
+        struct GraphJson {
+            #[allow(dead_code)]
+            directed: bool,
+            nodes: Vec<Node>,
+            edges: Vec<EdgeJson>,
+        }
+
+        #[derive(Deserialize)]
+        struct EdgeJson {
+            source: String,
+            target: String,
+            #[serde(flatten)]
+            edge: Edge,
+        }
+
+        let content = std::fs::read_to_string(path)?;
+        let data: GraphJson = serde_json::from_str(&content)?;
+
+        let mut kg = KnowledgeGraph::new();
+
+        // Reconstruct nodes
+        for node in data.nodes {
+            kg.add_node(node);
+        }
+
+        // Reconstruct edges
+        for edge_json in data.edges {
+            kg.add_edge(&edge_json.source, &edge_json.target, edge_json.edge);
+        }
+
+        Ok(kg)
+    }
+
+    /// Set community ID for a node by its string ID.
+    /// Returns true if node was found and updated.
+    pub fn set_community(&mut self, id: &str, community: u32) -> bool {
+        if let Some(&idx) = self.node_index.get(id)
+            && let Some(node) = self.graph.node_weight_mut(idx) {
+                node.community = Some(community);
+                return true;
+            }
+        false
+    }
+
+    /// Iterate over all node IDs in the graph.
+    pub fn node_ids(&self) -> Vec<&str> {
+        self.node_index.keys().map(|s| s.as_str()).collect()
+    }
+
+    /// Get all node indices (for algorithmic access).
+    pub fn node_indices(&self) -> Vec<NodeIndex> {
+        self.graph.node_indices().collect()
+    }
+
+    /// Get edge weight between two nodes by string ID.
+    /// Returns the first edge found (directed: from → to).
+    pub fn edge_weight(&self, from_id: &str, to_id: &str) -> Option<&Edge> {
+        let &from = self.node_index.get(from_id)?;
+        let &to = self.node_index.get(to_id)?;
+        self.graph.find_edge(from, to).and_then(|e| self.graph.edge_weight(e))
+    }
+
+    /// Get node ID from a NodeIndex.
+    pub fn node_id(&self, idx: NodeIndex) -> Option<&str> {
+        self.graph.node_weight(idx).map(|n| n.id.as_str())
+    }
+
+    /// Get NodeIndex for a string ID.
+    pub fn get_node_index(&self, id: &str) -> Option<NodeIndex> {
+        self.node_index.get(id).copied()
+    }
+
+    /// Get all edges as (source_id, target_id, edge_weight) triples.
+    pub fn edges(&self) -> Vec<(&str, &str, &Edge)> {
+        self.graph
+            .edge_indices()
+            .filter_map(|idx| {
+                let (a, b) = self.graph.edge_endpoints(idx)?;
+                let edge = self.graph.edge_weight(idx)?;
+                let src = self.graph.node_weight(a)?;
+                let tgt = self.graph.node_weight(b)?;
+                Some((src.id.as_str(), tgt.id.as_str(), edge))
+            })
+            .collect()
     }
 }
 

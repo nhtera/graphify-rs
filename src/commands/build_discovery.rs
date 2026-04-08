@@ -2,6 +2,7 @@
 
 use crate::graph::NodeKind;
 use anyhow::Context;
+use glob::Pattern;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
@@ -23,6 +24,7 @@ const SKIP_DIRS: &[&str] = &[
 /// Recursively discover and classify files in a directory.
 pub fn discover_files(root: &Path) -> anyhow::Result<Vec<(PathBuf, NodeKind)>> {
     let mut files = Vec::new();
+    let ignore_patterns = load_ignore_patterns(root);
 
     for entry in WalkDir::new(root)
         .follow_links(false)
@@ -42,12 +44,50 @@ pub fn discover_files(root: &Path) -> anyhow::Result<Vec<(PathBuf, NodeKind)>> {
             continue;
         }
 
+        // Check against .graphifyignore patterns.
+        if matches_ignore_pattern(path, root, &ignore_patterns) {
+            tracing::debug!("Skipping ignored file: {}", path.display());
+            continue;
+        }
+
         if let Some(kind) = classify_file(path) {
             files.push((path.to_path_buf(), kind));
         }
     }
 
     Ok(files)
+}
+
+/// Load ignore patterns from `.graphifyignore` file in the project root.
+/// Each non-empty, non-comment line is compiled as a glob pattern.
+fn load_ignore_patterns(root: &Path) -> Vec<Pattern> {
+    let ignore_file = root.join(".graphifyignore");
+    let content = match std::fs::read_to_string(&ignore_file) {
+        Ok(c) => c,
+        Err(_) => return Vec::new(),
+    };
+
+    content
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter_map(|line| {
+            Pattern::new(line)
+                .map_err(|e| tracing::warn!("Invalid .graphifyignore pattern '{line}': {e}"))
+                .ok()
+        })
+        .collect()
+}
+
+/// Check if a file path matches any `.graphifyignore` pattern.
+/// Patterns are matched against the path relative to root.
+fn matches_ignore_pattern(path: &Path, root: &Path, patterns: &[Pattern]) -> bool {
+    if patterns.is_empty() {
+        return false;
+    }
+    let relative = path.strip_prefix(root).unwrap_or(path);
+    let rel_str = relative.to_string_lossy();
+    patterns.iter().any(|p| p.matches(&rel_str))
 }
 
 /// Check if a directory entry should be skipped during traversal.
@@ -66,7 +106,7 @@ fn should_skip_dir(entry: &walkdir::DirEntry) -> bool {
 }
 
 /// Map file extension to NodeKind.
-fn classify_file(path: &Path) -> Option<NodeKind> {
+pub fn classify_file(path: &Path) -> Option<NodeKind> {
     let ext = path.extension()?.to_str()?;
     match ext {
         // Code

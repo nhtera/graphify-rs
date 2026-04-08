@@ -43,5 +43,18 @@ pub enum ParserError {
     Io(#[from] std::io::Error),
 }
 
+/// Security-related error type for URL validation, path traversal, and label sanitization.
+#[derive(Error, Debug)]
+pub enum SecurityError {
+    #[error("Invalid URL: {0}")]
+    InvalidUrl(String),
+
+    #[error("Path traversal detected: {0}")]
+    PathTraversal(String),
+
+    #[error("Invalid label: {0}")]
+    InvalidLabel(String),
+}
+
 /// Convenience alias for library results.
 pub type Result<T> = std::result::Result<T, GraphifyError>;

@@ -1,3 +1,4 @@
-//! Shared utilities: versioning, caching, diff helpers.
-//!
-//! Not yet implemented.
+//! Shared utilities: token estimation, security validation.
+
+pub mod security;
+pub mod tokenizer;

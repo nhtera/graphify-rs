@@ -1,13 +1,15 @@
-//! Build command — file discovery, hashing, and graph skeleton.
+//! Build command — file discovery, hashing, AST parsing, and graph construction.
 
+use crate::cluster;
 use crate::commands::build_discovery::discover_files;
 use crate::config::GlobalConfig;
 use crate::graph::{KnowledgeGraph, Node};
+use crate::ingest::cache::{hash_file_contents, IncrementalCache};
+use crate::parser::ParserRegistry;
 use anyhow::Context;
 use indicatif::{ProgressBar, ProgressStyle};
 use rayon::prelude::*;
-use sha2::{Digest, Sha256};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Instant;
 
 /// Arguments for the `build` subcommand.
@@ -46,15 +48,13 @@ pub struct BuildArgs {
 struct FileEntry {
     path: PathBuf,
     kind: crate::graph::NodeKind,
-    _hash: String,
+    hash: String,
 }
 
-/// Compute SHA256 hash of file contents. Returns hex-encoded hash string.
-fn hash_file(path: &Path) -> anyhow::Result<String> {
-    let content = std::fs::read(path)?;
-    let hash = Sha256::digest(&content);
-    let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
-    Ok(hex)
+/// Relative path string for cache keys (forward-slash normalized).
+fn rel_path_key(path: &std::path::Path, root: &std::path::Path) -> String {
+    let rel = path.strip_prefix(root).unwrap_or(path);
+    rel.to_string_lossy().to_string()
 }
 
 pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
@@ -74,7 +74,14 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         anyhow::bail!("No supported files found in {}", args.path.display());
     }
 
-    // Step 2: Hash files and create nodes (parallel)
+    // Step 2: Hash files (parallel) and load incremental cache
+    let cache_path = config.output_dir.join(".graphify_cache.json");
+    let mut cache = if args.update {
+        IncrementalCache::load(&cache_path)?
+    } else {
+        IncrementalCache::new()
+    };
+
     let pb = ProgressBar::new(files.len() as u64);
     pb.set_style(
         ProgressStyle::default_bar()
@@ -85,22 +92,70 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     let file_entries: Vec<FileEntry> = files
         .par_iter()
         .map(|(path, kind)| {
-            let hash = hash_file(path).unwrap_or_default();
+            let hash = hash_file_contents(path).unwrap_or_default();
             pb.inc(1);
             FileEntry {
                 path: path.clone(),
                 kind: kind.clone(),
-                _hash: hash,
+                hash,
             }
         })
         .collect();
 
     pb.finish_with_message("done");
 
-    // Step 3: Build graph skeleton
-    let mut graph = KnowledgeGraph::new();
+    // Step 2b: Incremental filtering — skip unchanged files
+    let mut skipped = 0usize;
+    let entries_to_process: Vec<&FileEntry> = if args.update {
+        file_entries
+            .iter()
+            .filter(|entry| {
+                let rel = rel_path_key(&entry.path, &args.path);
+                if cache.is_unchanged(&rel, &entry.hash) {
+                    skipped += 1;
+                    false
+                } else {
+                    true
+                }
+            })
+            .collect()
+    } else {
+        file_entries.iter().collect()
+    };
 
-    for entry in &file_entries {
+    // Step 2c: Handle deleted files (in cache but not on disk)
+    let mut deleted_count = 0usize;
+    let mut graph = if args.update {
+        // Load existing graph for incremental update.
+        let graph_path = config.output_dir.join("graph.json");
+        let mut g = if graph_path.exists() {
+            KnowledgeGraph::load_from_json(&graph_path)?
+        } else {
+            KnowledgeGraph::new()
+        };
+
+        let current_owned: Vec<String> = file_entries
+            .iter()
+            .map(|e| rel_path_key(&e.path, &args.path))
+            .collect();
+        let current_refs: Vec<&str> = current_owned.iter().map(|s| s.as_str()).collect();
+
+        for removed_path in cache.removed_files(&current_refs) {
+            if let Some(node_id) = cache.node_id(&removed_path) {
+                g.remove_node(node_id);
+                deleted_count += 1;
+                tracing::info!("Removed deleted file from graph: {removed_path}");
+            }
+            cache.files.remove(&removed_path);
+        }
+
+        g
+    } else {
+        KnowledgeGraph::new()
+    };
+
+    // Step 3: Build/update graph skeleton
+    for entry in &entries_to_process {
         let relative = entry.path.strip_prefix(&args.path).unwrap_or(&entry.path);
         let id = relative
             .to_string_lossy()
@@ -114,14 +169,77 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
             source_file: Some(relative.to_string_lossy().to_string()),
             source_location: None,
             community: None,
+            metadata: std::collections::HashMap::new(),
         };
 
-        graph.add_node(node);
+        graph.upsert_node(node);
     }
 
-    // Step 4: Ensure output directory exists and save
+    // Step 4: AST parsing — extract symbols and relationships
+    let mut registry = ParserRegistry::new();
+    let mut symbols_added = 0usize;
+    let mut edges_added = 0usize;
+
+    for entry in &entries_to_process {
+        let relative = entry.path.strip_prefix(&args.path).unwrap_or(&entry.path);
+        let file_id = relative
+            .to_string_lossy()
+            .replace(['/', '\\', '.'], "_")
+            .to_lowercase();
+
+        let ext = entry
+            .path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("");
+
+        if !registry.supports(ext) {
+            continue;
+        }
+
+        let content = match std::fs::read(&entry.path) {
+            Ok(c) => c,
+            Err(e) => {
+                tracing::warn!("Failed to read {}: {e}", entry.path.display());
+                continue;
+            }
+        };
+
+        if let Some(parse_result) = registry.parse(ext, &content, &file_id) {
+            for node in parse_result.nodes {
+                graph.add_node(node);
+                symbols_added += 1;
+            }
+            for (from, to, edge) in parse_result.edges {
+                if graph.add_edge(&from, &to, edge).is_some() {
+                    edges_added += 1;
+                }
+            }
+        }
+    }
+
+    tracing::info!("AST parsing: {symbols_added} symbols, {edges_added} edges");
+
+    // Step 5: Clustering — community detection
+    let (community_count, modularity) = cluster::cluster_graph(&mut graph);
+    tracing::info!("Clustering: {community_count} communities (modularity: {modularity:.3})");
+
+    // Step 6: Update cache and save
     std::fs::create_dir_all(&config.output_dir)
         .context("Failed to create output directory")?;
+
+    for entry in &file_entries {
+        let rel = rel_path_key(&entry.path, &args.path);
+        let node_id = entry
+            .path
+            .strip_prefix(&args.path)
+            .unwrap_or(&entry.path)
+            .to_string_lossy()
+            .replace(['/', '\\', '.'], "_")
+            .to_lowercase();
+        cache.update(&rel, &entry.hash, &node_id);
+    }
+    cache.save(&cache_path)?;
 
     let graph_json_path = config.output_dir.join("graph.json");
     graph.save_to_json(&graph_json_path)?;
@@ -140,6 +258,13 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         files.len(),
         file_entries.len()
     );
+    if args.update {
+        println!(
+            "  Incremental: {skipped} unchanged, {} processed, {deleted_count} deleted",
+            entries_to_process.len()
+        );
+    }
+    println!("  Communities: {community_count} (Q={modularity:.3})");
     println!("  Output: {}", config.output_dir.display());
 
     Ok(())
