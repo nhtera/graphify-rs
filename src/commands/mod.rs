@@ -13,4 +13,7 @@ pub mod lint;
 pub mod query;
 pub mod report;
 pub mod spec;
+pub mod spec_community;
+pub mod spec_god_node;
+pub mod spec_index;
 pub mod watch;
