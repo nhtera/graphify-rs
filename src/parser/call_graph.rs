@@ -1,0 +1,572 @@
+//! Post-processing: call graph resolution, rationale comment extraction,
+//! and cross-file import resolution.
+//!
+//! Call graph needs the full symbol table (all files parsed), so it runs
+//! as a 2nd pass in build.rs after per-file AST extraction.
+
+use crate::graph::{Confidence, Edge, EdgeKind, KnowledgeGraph, Node, NodeKind};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use tree_sitter::{Language, Parser};
+
+use super::extractor::{collect_nodes_of_kind, node_text, symbol_id};
+
+// ---------------------------------------------------------------------------
+// Call expression AST node kinds per language
+// ---------------------------------------------------------------------------
+
+/// Return the tree-sitter node kinds that represent call expressions,
+/// and the child field name that holds the callee identifier.
+fn call_info(ext: &str) -> Option<(&'static [&'static str], &'static str)> {
+    match ext {
+        "py" => Some((&["call"], "function")),
+        "ts" | "tsx" | "js" | "jsx" => Some((&["call_expression"], "function")),
+        "rs" => Some((&["call_expression"], "function")),
+        "go" => Some((&["call_expression"], "function")),
+        "java" => Some((&["method_invocation"], "name")),
+        "c" | "h" | "cpp" => Some((&["call_expression"], "function")),
+        "rb" => Some((&["call", "method_call"], "method")),
+        "cs" => Some((&["invocation_expression"], "function")),
+        "php" => Some((&["function_call_expression"], "function")),
+        "scala" => Some((&["call_expression"], "function")),
+        "swift" => Some((&["call_expression"], "function")),
+        "kt" | "kts" => Some((&["call_expression"], "function")),
+        _ => None,
+    }
+}
+
+/// Get tree-sitter Language for an extension.
+fn language_for_ext(ext: &str) -> Option<Language> {
+    match ext {
+        "py" => Some(tree_sitter_python::LANGUAGE.into()),
+        "rs" => Some(tree_sitter_rust::LANGUAGE.into()),
+        "ts" | "js" => Some(tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into()),
+        "tsx" | "jsx" => Some(tree_sitter_typescript::LANGUAGE_TSX.into()),
+        "go" => Some(tree_sitter_go::LANGUAGE.into()),
+        "java" => Some(tree_sitter_java::LANGUAGE.into()),
+        "c" | "h" => Some(tree_sitter_c::LANGUAGE.into()),
+        "cpp" => Some(tree_sitter_cpp::LANGUAGE.into()),
+        "rb" => Some(tree_sitter_ruby::LANGUAGE.into()),
+        "cs" => Some(tree_sitter_c_sharp::LANGUAGE.into()),
+        "scala" => Some(tree_sitter_scala::LANGUAGE.into()),
+        "php" => Some(tree_sitter_php::LANGUAGE_PHP.into()),
+        "swift" => Some(tree_sitter_swift::LANGUAGE.into()),
+        "kt" | "kts" => Some(tree_sitter_kotlin_ng::LANGUAGE.into()),
+        _ => None,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// resolve_calls — 2nd-pass call graph extraction
+// ---------------------------------------------------------------------------
+
+/// Build call graph edges by re-parsing source files and resolving call
+/// expressions against the symbol table already in the graph.
+///
+/// Returns the number of `Calls` edges added.
+pub fn resolve_calls(graph: &mut KnowledgeGraph, root: &Path) -> usize {
+    // 1. Build symbol table: lowercase label -> Vec<(node_id, source_file)>
+    //    Multiple symbols can share the same name (e.g., parse() in different files).
+    let mut symbol_table: HashMap<String, Vec<(String, Option<String>)>> = HashMap::new();
+    for node in graph.inner().node_weights() {
+        if node.kind == NodeKind::Code {
+            symbol_table
+                .entry(node.label.to_lowercase())
+                .or_default()
+                .push((node.id.clone(), node.source_file.clone()));
+        }
+    }
+
+    if symbol_table.is_empty() {
+        return 0;
+    }
+
+    // 2. Collect source files to re-parse (unique source_file values)
+    let source_files: Vec<(String, String)> = graph
+        .inner()
+        .node_weights()
+        .filter(|n| n.kind == NodeKind::Code)
+        .filter_map(|n| {
+            let sf = n.source_file.as_deref()?;
+            Some((n.id.clone(), sf.to_string()))
+        })
+        .collect();
+
+    // Deduplicate by source_file
+    let mut unique_files: HashMap<String, Vec<String>> = HashMap::new();
+    for (node_id, sf) in &source_files {
+        unique_files
+            .entry(sf.clone())
+            .or_default()
+            .push(node_id.clone());
+    }
+
+    let mut seen_pairs: HashSet<(String, String)> = HashSet::new();
+    let mut edges_added = 0usize;
+    let mut new_edges: Vec<(String, String, Edge)> = Vec::new();
+
+    for (source_file, node_ids) in &unique_files {
+        let file_path = root.join(source_file);
+        let ext = file_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("");
+
+        let Some((call_kinds, callee_field)) = call_info(ext) else {
+            continue;
+        };
+        let Some(lang) = language_for_ext(ext) else {
+            continue;
+        };
+
+        let content = match std::fs::read(&file_path) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+
+        let mut parser = Parser::new();
+        if parser.set_language(&lang).is_err() {
+            continue;
+        }
+        let Some(tree) = parser.parse(&content, None) else {
+            continue;
+        };
+
+        let call_nodes = collect_nodes_of_kind(tree.root_node(), call_kinds);
+
+        for call_node in call_nodes {
+            // Extract callee name from the call expression
+            let callee_name = if let Some(callee) = call_node.child_by_field_name(callee_field) {
+                extract_leaf_identifier(callee, &content)
+            } else if let Some(first_child) = call_node.named_child(0) {
+                // Fallback: first named child (e.g., C# invocation_expression)
+                extract_leaf_identifier(first_child, &content)
+            } else {
+                continue;
+            };
+
+            let callee_lower = callee_name.to_lowercase();
+            let Some(candidates) = symbol_table.get(&callee_lower) else {
+                continue;
+            };
+
+            // Resolve ambiguity: prefer same-file symbol, skip if still ambiguous.
+            let target_id = resolve_symbol(candidates, source_file);
+            let Some(target_id) = target_id else {
+                continue;
+            };
+
+            // Find which symbol this call is inside (the caller)
+            let call_line = call_node.start_position().row;
+            let caller_id = find_enclosing_symbol(call_line, node_ids, graph);
+            let Some(caller_id) = caller_id else {
+                continue;
+            };
+
+            // Skip self-calls
+            if caller_id == target_id {
+                continue;
+            }
+
+            let pair = (caller_id.clone(), target_id.clone());
+            if seen_pairs.contains(&pair) {
+                continue;
+            }
+            seen_pairs.insert(pair);
+
+            new_edges.push((
+                caller_id,
+                target_id,
+                Edge {
+                    kind: EdgeKind::Calls,
+                    confidence: Confidence::Inferred,
+                    confidence_score: 0.8,
+                    weight: 0.8,
+                    source_file: Some(source_file.clone()),
+                    source_location: Some(format!("L{}", call_line + 1)),
+                },
+            ));
+        }
+    }
+
+    // Add collected edges to the graph
+    for (from, to, edge) in new_edges {
+        if graph.add_edge(&from, &to, edge).is_some() {
+            edges_added += 1;
+        }
+    }
+
+    edges_added
+}
+
+/// Resolve a symbol name to a single target node ID.
+/// If multiple candidates share the same name, prefer the one in the same source file.
+/// If still ambiguous (multiple candidates, none in same file), skip.
+fn resolve_symbol(candidates: &[(String, Option<String>)], caller_file: &str) -> Option<String> {
+    if candidates.len() == 1 {
+        return Some(candidates[0].0.clone());
+    }
+
+    // Prefer same-file match.
+    let same_file: Vec<&(String, Option<String>)> = candidates
+        .iter()
+        .filter(|(_, sf)| sf.as_deref() == Some(caller_file))
+        .collect();
+
+    if same_file.len() == 1 {
+        return Some(same_file[0].0.clone());
+    }
+
+    // Ambiguous: multiple candidates, no unique same-file match → skip.
+    None
+}
+
+/// Extract the leaf identifier from a potentially chained expression.
+/// E.g., `self.foo()` → "foo", `module.Class.method()` → "method".
+fn extract_leaf_identifier<'a>(node: tree_sitter::Node<'a>, source: &'a [u8]) -> &'a str {
+    // Walk down to rightmost named child if this is an attribute/member access
+    let mut current = node;
+    loop {
+        // Try field "field" (Python attribute), "name" (method_invocation),
+        // or last named child as fallback
+        if let Some(child) = current.child_by_field_name("field") {
+            return node_text(child, source);
+        }
+        if let Some(child) = current.child_by_field_name("name") {
+            return node_text(child, source);
+        }
+        // For member_expression / property, try "property"
+        if let Some(child) = current.child_by_field_name("property") {
+            return node_text(child, source);
+        }
+        // Check if this is already a leaf identifier
+        if current.named_child_count() == 0 {
+            return node_text(current, source);
+        }
+        // Walk to last named child
+        if let Some(last) = current.named_child(current.named_child_count().saturating_sub(1) as u32) {
+            if last.id() == current.id() {
+                break;
+            }
+            current = last;
+        } else {
+            break;
+        }
+    }
+    node_text(current, source)
+}
+
+/// Find which Code node (by line number) encloses a given source line.
+fn find_enclosing_symbol(
+    line: usize,
+    candidate_ids: &[String],
+    graph: &KnowledgeGraph,
+) -> Option<String> {
+    let mut best: Option<(usize, String)> = None;
+
+    for id in candidate_ids {
+        if let Some(node) = graph.get_node(id) {
+            if let Some(loc) = &node.source_location {
+                if let Some(node_line) = loc.strip_prefix('L').and_then(|s| s.parse::<usize>().ok())
+                {
+                    // Closest preceding definition line
+                    if node_line <= line + 1 {
+                        let dist = line + 1 - node_line;
+                        if best.as_ref().is_none_or(|(d, _)| dist < *d) {
+                            best = Some((dist, id.clone()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    best.map(|(_, id)| id)
+}
+
+// ---------------------------------------------------------------------------
+// resolve_cross_file_imports — generic cross-file import resolution
+// ---------------------------------------------------------------------------
+
+/// Known code file extensions and how to derive a module stem from the filename.
+/// Returns the extension to strip (e.g., ".py", ".kt") or None if unsupported.
+fn module_stem_ext(source_file: &str) -> Option<&'static str> {
+    let exts = &[
+        ".py", ".rs", ".ts", ".tsx", ".js", ".jsx", ".go", ".java",
+        ".c", ".h", ".cpp", ".rb", ".cs", ".scala", ".php", ".swift",
+        ".lua", ".zig", ".ps1", ".ex", ".exs", ".m", ".mm", ".kt", ".kts",
+    ];
+    exts.iter().find(|&&ext| source_file.ends_with(ext)).copied()
+}
+
+/// Resolve cross-file imports for ALL languages by matching `Imports` and
+/// `ImportsFrom` edge targets to known module stems or exported symbols.
+///
+/// **Pass 1**: Build module_stem → file_node_id map (e.g., "models" → "models_py")
+/// and file_node_id → {symbol_label → symbol_node_id} map.
+///
+/// **Pass 2**: For each import edge whose target contains a module stem,
+/// create `Uses` edges (symbol-level) or `DependsOn` edges (file-level)
+/// with `Confidence::Inferred`.
+///
+/// Returns number of edges added.
+pub fn resolve_cross_file_imports(graph: &mut KnowledgeGraph, _root: &Path) -> usize {
+    // Pass 1a: Build module_stem → file_node_id for all code files.
+    let mut module_map: HashMap<String, String> = HashMap::new();
+    for node in graph.inner().node_weights() {
+        if let Some(sf) = &node.source_file {
+            if let Some(ext) = module_stem_ext(sf) {
+                // "src/models.py" → "src_models", "utils.kt" → "utils"
+                let stem = sf
+                    .trim_end_matches(ext)
+                    .replace(['/', '\\'], "_")
+                    .to_lowercase();
+                module_map.insert(stem, node.id.clone());
+            }
+        }
+    }
+
+    // Pass 1b: Build file_node_id → {lowercase_label → symbol_node_id}.
+    let mut symbol_map: HashMap<String, HashMap<String, String>> = HashMap::new();
+    for node in graph.inner().node_weights() {
+        if node.kind == NodeKind::Code {
+            if let Some(sf) = &node.source_file {
+                symbol_map
+                    .entry(sf.clone())
+                    .or_default()
+                    .insert(node.label.to_lowercase(), node.id.clone());
+            }
+        }
+    }
+
+    // Pass 2: Resolve import edges.
+    let edges_snapshot: Vec<(String, String, EdgeKind)> = graph
+        .edges()
+        .iter()
+        .filter(|(_, _, e)| e.kind == EdgeKind::Imports || e.kind == EdgeKind::ImportsFrom)
+        .map(|(src, tgt, e)| (src.to_string(), tgt.to_string(), e.kind.clone()))
+        .collect();
+
+    let mut new_edges: Vec<(String, String, Edge)> = Vec::new();
+    let mut seen: HashSet<(String, String)> = HashSet::new();
+
+    for (src_id, target_id, _kind) in &edges_snapshot {
+        // The target_id from import extraction is a lowercased path like
+        // "kotlin_collections_mutablelistof" or "os". Try matching against module stems.
+        // Strategy: check if any module_stem is a prefix of (or equals) the target_id.
+
+        // Exact module match → file-level DependsOn edge.
+        if let Some(target_file_id) = module_map.get(target_id) {
+            if src_id != target_file_id {
+                let pair = (src_id.clone(), target_file_id.clone());
+                if !seen.contains(&pair) {
+                    seen.insert(pair);
+                    new_edges.push((
+                        src_id.clone(),
+                        target_file_id.clone(),
+                        Edge {
+                            kind: EdgeKind::DependsOn,
+                            confidence: Confidence::Inferred,
+                            confidence_score: 0.7,
+                            weight: 0.7,
+                            source_file: None,
+                            source_location: None,
+                        },
+                    ));
+                }
+            }
+            continue;
+        }
+
+        // Try symbol-level match: split target_id by "_" and check if last segment
+        // matches a symbol in a known module. E.g., "collections_ordereddict" →
+        // module "collections", symbol "ordereddict".
+        for (stem, file_id) in &module_map {
+            // Check if target starts with stem (module part) and has a symbol after.
+            let prefix = format!("{stem}_");
+            if let Some(symbol_part) = target_id.strip_prefix(&prefix) {
+                if let Some(symbols) = symbol_map.get(file_id.as_str()) {
+                    if let Some(symbol_node_id) = symbols.get(symbol_part) {
+                        let pair = (src_id.clone(), symbol_node_id.clone());
+                        if !seen.contains(&pair) {
+                            seen.insert(pair);
+                            new_edges.push((
+                                src_id.clone(),
+                                symbol_node_id.clone(),
+                                Edge {
+                                    kind: EdgeKind::Uses,
+                                    confidence: Confidence::Inferred,
+                                    confidence_score: 0.6,
+                                    weight: 0.6,
+                                    source_file: None,
+                                    source_location: None,
+                                },
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    let mut edges_added = 0usize;
+    for (from, to, edge) in new_edges {
+        if graph.add_edge(&from, &to, edge).is_some() {
+            edges_added += 1;
+        }
+    }
+
+    edges_added
+}
+
+// ---------------------------------------------------------------------------
+// extract_rationale_comments — scan source for NOTE/HACK/TODO/etc.
+// ---------------------------------------------------------------------------
+
+/// Rationale comment prefixes to detect.
+const RATIONALE_PREFIXES: &[&str] = &[
+    "// NOTE:", "// HACK:", "// WHY:", "// RATIONALE:", "// TODO:", "// FIXME:",
+    "# NOTE:", "# HACK:", "# WHY:", "# RATIONALE:", "# TODO:", "# FIXME:",
+    "-- NOTE:", "-- TODO:", "-- HACK:", "-- FIXME:",
+];
+
+/// Scan source code for rationale comments (NOTE, HACK, TODO, FIXME, WHY, RATIONALE).
+/// Returns nodes and edges to add to the graph.
+pub fn extract_rationale_comments(
+    source: &[u8],
+    file_id: &str,
+    symbol_lines: &[(String, usize)], // (symbol_id, start_line) sorted by line
+) -> super::ParseResult {
+    let mut result = super::ParseResult::default();
+    let text = String::from_utf8_lossy(source);
+
+    for (line_num, line) in text.lines().enumerate() {
+        let trimmed = line.trim();
+        let Some(prefix) = RATIONALE_PREFIXES
+            .iter()
+            .find(|p| trimmed.starts_with(**p))
+        else {
+            continue;
+        };
+
+        let comment_text = trimmed[prefix.len()..].trim();
+        if comment_text.len() < 5 {
+            continue; // skip trivially short comments
+        }
+
+        let rationale_id = symbol_id(file_id, &format!("rationale_L{}", line_num + 1));
+        let label = format!(
+            "{}: {}",
+            prefix.trim_start_matches(['/', '#', '-', ' ']).trim_end_matches(':'),
+            comment_text
+        );
+
+        result.nodes.push(Node {
+            id: rationale_id.clone(),
+            label,
+            kind: NodeKind::Rationale,
+            source_file: Some(file_id.to_string()),
+            source_location: Some(format!("L{}", line_num + 1)),
+            community: None,
+            metadata: std::collections::HashMap::new(),
+        });
+
+        // Link to nearest preceding symbol
+        if let Some(parent_id) = find_nearest_symbol(line_num + 1, symbol_lines) {
+            result.edges.push((
+                rationale_id,
+                parent_id.to_string(),
+                Edge {
+                    kind: EdgeKind::RationaleFor,
+                    confidence: Confidence::Extracted,
+                    confidence_score: 1.0,
+                    weight: 1.0,
+                    source_file: Some(file_id.to_string()),
+                    source_location: Some(format!("L{}", line_num + 1)),
+                },
+            ));
+        }
+    }
+
+    result
+}
+
+/// Find the nearest symbol definition for a given line.
+/// Prefers preceding symbols, but falls back to the nearest following symbol
+/// (comments often appear right before their function).
+fn find_nearest_symbol(line: usize, symbols: &[(String, usize)]) -> Option<&str> {
+    let mut best: Option<(usize, &str)> = None;
+
+    // First: try nearest preceding symbol
+    for (id, sym_line) in symbols {
+        if *sym_line <= line {
+            let dist = line - sym_line;
+            if best.as_ref().is_none_or(|(d, _)| dist < *d) {
+                best = Some((dist, id.as_str()));
+            }
+        }
+    }
+
+    if best.is_some() {
+        return best.map(|(_, id)| id);
+    }
+
+    // Fallback: nearest following symbol (for comments above a function)
+    let mut nearest_after: Option<(usize, &str)> = None;
+    for (id, sym_line) in symbols {
+        if *sym_line > line {
+            let dist = sym_line - line;
+            if nearest_after.as_ref().is_none_or(|(d, _)| dist < *d) {
+                nearest_after = Some((dist, id.as_str()));
+            }
+        }
+    }
+
+    nearest_after.map(|(_, id)| id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_rationale_extraction() {
+        let source = b"// NOTE: Using unsafe for FFI boundary\nfn call_ffi() {}\n";
+        let symbols = vec![("test_call_ffi".to_string(), 2)];
+        let result = extract_rationale_comments(source, "test", &symbols);
+
+        assert_eq!(result.nodes.len(), 1);
+        assert_eq!(result.nodes[0].kind, NodeKind::Rationale);
+        assert!(result.nodes[0].label.contains("NOTE"));
+        assert!(result.nodes[0].label.contains("Using unsafe"));
+        assert_eq!(result.edges.len(), 1);
+        assert_eq!(result.edges[0].2.kind, EdgeKind::RationaleFor);
+    }
+
+    #[test]
+    fn test_rationale_python_comments() {
+        let source = b"# TODO: Refactor this into smaller functions\ndef big_func():\n    pass\n";
+        let symbols = vec![("test_big_func".to_string(), 2)];
+        let result = extract_rationale_comments(source, "test", &symbols);
+
+        assert_eq!(result.nodes.len(), 1);
+        assert!(result.nodes[0].label.contains("TODO"));
+    }
+
+    #[test]
+    fn test_rationale_skips_short_comments() {
+        let source = b"// NOTE: ok\n";
+        let symbols = vec![];
+        let result = extract_rationale_comments(source, "test", &symbols);
+        // "ok" is only 2 chars, should be skipped (< 5)
+        assert_eq!(result.nodes.len(), 0);
+    }
+
+    #[test]
+    fn test_resolve_calls_empty_graph() {
+        let mut graph = KnowledgeGraph::new();
+        let tmp = std::env::temp_dir();
+        let count = resolve_calls(&mut graph, &tmp);
+        assert_eq!(count, 0);
+    }
+}

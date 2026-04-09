@@ -9,6 +9,7 @@ use crate::ingest::cache::{hash_file_contents, IncrementalCache};
 use crate::llm::client::AnthropicClient;
 use crate::llm::ExtractionMode;
 use crate::parser::ParserRegistry;
+use crate::parser::call_graph;
 use anyhow::Context;
 use indicatif::{ProgressBar, ProgressStyle};
 use rayon::prelude::*;
@@ -42,6 +43,10 @@ pub struct BuildArgs {
     #[arg(long)]
     pub no_viz: bool,
 
+    /// Skip extraction, reload graph.json, run clustering + report only
+    #[arg(long)]
+    pub cluster_only: bool,
+
     /// Verbose output
     #[arg(short, long)]
     pub verbose: bool,
@@ -68,6 +73,36 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         .with_verbose(args.verbose);
 
     tracing::info!("Building graph from: {}", args.path.display());
+
+    // Cluster-only mode: skip extraction, reload graph, re-cluster + report.
+    if args.cluster_only {
+        let graph_path = config.output_dir.join("graph.json");
+        anyhow::ensure!(
+            graph_path.exists(),
+            "No graph.json found at {}. Run `build` first.",
+            graph_path.display()
+        );
+
+        let mut graph = KnowledgeGraph::load_from_json(&graph_path)?;
+        tracing::info!(
+            "Loaded graph: {} nodes, {} edges",
+            graph.node_count(),
+            graph.edge_count()
+        );
+
+        let (community_count, modularity) = cluster::cluster_graph(&mut graph);
+        graph.save_to_json(&graph_path)?;
+
+        // Generate report.
+        let report_path = config.output_dir.join("GRAPH_REPORT.md");
+        crate::report::generate_report(&graph, &report_path)?;
+
+        println!(
+            "\u{2713} Re-clustered: {community_count} communities (Q={modularity:.3})"
+        );
+        println!("  Report: {}", report_path.display());
+        return Ok(());
+    }
 
     // Step 1: Discover files
     let files = discover_files(&args.path)?;
@@ -180,6 +215,18 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     // Step 4a: AST parsing — extract symbols and relationships
     let (symbols_added, edges_added) = run_ast_parsing(&mut graph, &entries_to_process, &args.path);
     tracing::info!("AST parsing: {symbols_added} symbols, {edges_added} edges");
+
+    // Step 4a.2: Rationale comment extraction (all languages)
+    let rationale_count = run_rationale_extraction(&mut graph, &entries_to_process, &args.path);
+    tracing::info!("Rationale comments: {rationale_count} extracted");
+
+    // Step 4a.3: Call graph resolution (2nd pass over all files)
+    let call_edges = call_graph::resolve_calls(&mut graph, &args.path);
+    tracing::info!("Call graph: {call_edges} call edges added");
+
+    // Step 4a.4: Cross-file import resolution (all languages)
+    let import_edges = call_graph::resolve_cross_file_imports(&mut graph, &args.path);
+    tracing::info!("Cross-file imports: {import_edges} edges added");
 
     // Step 4b: LLM extraction — semantic analysis of non-code files
     let extraction_mode = ExtractionMode::from_str_lossy(&args.mode);
@@ -295,6 +342,72 @@ fn run_ast_parsing(
     }
 
     (symbols_added, edges_added)
+}
+
+/// Extract rationale comments (NOTE, HACK, TODO, etc.) from code files.
+fn run_rationale_extraction(
+    graph: &mut KnowledgeGraph,
+    entries: &[&FileEntry],
+    root: &std::path::Path,
+) -> usize {
+    let registry = ParserRegistry::new();
+    let mut total = 0usize;
+
+    for entry in entries {
+        let ext = entry
+            .path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("");
+
+        if !registry.supports(ext) {
+            continue;
+        }
+
+        let content = match std::fs::read(&entry.path) {
+            Ok(c) => c,
+            Err(_) => continue,
+        };
+
+        let file_id = entry
+            .path
+            .strip_prefix(root)
+            .unwrap_or(&entry.path)
+            .to_string_lossy()
+            .replace(['/', '\\', '.'], "_")
+            .to_lowercase();
+
+        // Collect symbol line numbers for parent resolution
+        let symbol_lines: Vec<(String, usize)> = graph
+            .inner()
+            .node_weights()
+            .filter(|n| {
+                n.kind == crate::graph::NodeKind::Code
+                    && n.source_file.as_deref() == Some(&file_id)
+            })
+            .filter_map(|n| {
+                let line = n
+                    .source_location
+                    .as_deref()?
+                    .strip_prefix('L')?
+                    .parse::<usize>()
+                    .ok()?;
+                Some((n.id.clone(), line))
+            })
+            .collect();
+
+        let result = call_graph::extract_rationale_comments(&content, &file_id, &symbol_lines);
+
+        for node in result.nodes {
+            graph.add_node(node);
+            total += 1;
+        }
+        for (from, to, edge) in result.edges {
+            graph.add_edge(&from, &to, edge);
+        }
+    }
+
+    total
 }
 
 /// Print build summary to stdout.

@@ -241,6 +241,160 @@ fn documented() {}
     assert!(result.nodes.iter().any(|n| n.label == "documented"));
 }
 
+// --- Kotlin ---
+
+#[test]
+fn test_parse_kotlin_classes_and_functions() {
+    let source = r#"
+package com.example
+
+import kotlin.collections.mutableListOf
+
+interface Greetable {
+    fun greet(): String
+}
+
+open class Person(val name: String) : Greetable {
+    override fun greet(): String = "Hello, $name"
+}
+
+class Developer(name: String, val language: String) : Person(name) {
+    override fun greet(): String = "Hello, I'm $name and I code in $language"
+
+    fun code() {
+        println("Coding in $language...")
+    }
+}
+
+object AppConfig {
+    val version = "1.0"
+    fun getVersion(): String = version
+}
+
+fun main() {
+    val dev = Developer("Alice", "Kotlin")
+    println(dev.greet())
+}
+"#;
+    let result = parse("kt", source, "sample_kt");
+
+    // Classes, interfaces, objects
+    assert!(result.nodes.iter().any(|n| n.label == "Greetable"), "expected Greetable interface");
+    assert!(result.nodes.iter().any(|n| n.label == "Person"), "expected Person class");
+    assert!(result.nodes.iter().any(|n| n.label == "Developer"), "expected Developer class");
+    assert!(result.nodes.iter().any(|n| n.label == "AppConfig"), "expected AppConfig object");
+
+    // Functions
+    assert!(result.nodes.iter().any(|n| n.label == "main"), "expected main function");
+    assert!(result.nodes.iter().any(|n| n.label == "code"), "expected code method");
+    assert!(result.nodes.iter().any(|n| n.label == "getVersion"), "expected getVersion method");
+
+    // Imports
+    let imports: Vec<_> = result.edges.iter().filter(|(_, _, e)| e.kind == EdgeKind::Imports).collect();
+    assert!(!imports.is_empty(), "expected import edge");
+
+    // Contains edges
+    let contains: Vec<_> = result.edges.iter().filter(|(_, _, e)| e.kind == EdgeKind::Contains).collect();
+    assert!(contains.len() >= 5, "expected Contains edges for all symbols");
+
+    // Extends edges (Developer extends Person, Person extends Greetable)
+    let extends: Vec<_> = result.edges.iter().filter(|(_, _, e)| e.kind == EdgeKind::Extends).collect();
+    assert!(!extends.is_empty(), "expected Extends edges for inheritance");
+}
+
+#[test]
+fn test_parse_kotlin_kts_extension() {
+    let source = "fun build() { println(\"building\") }";
+    let result = parse("kts", source, "build_kts");
+    assert!(result.nodes.iter().any(|n| n.label == "build"), "expected build function from .kts");
+}
+
+// --- Cross-file import resolution ---
+
+#[test]
+fn test_cross_file_import_resolution() {
+    use graphify_rs::parser::call_graph;
+
+    let mut graph = KnowledgeGraph::new();
+
+    // Simulate two parsed files: models.py with a class, and app.py importing from models
+    let models_file = graphify_rs::graph::Node {
+        id: "models_py".to_string(),
+        label: "models.py".to_string(),
+        kind: graphify_rs::graph::NodeKind::Code,
+        source_file: Some("models.py".to_string()),
+        source_location: None,
+        community: None,
+        metadata: std::collections::HashMap::new(),
+    };
+    graph.add_node(models_file);
+
+    let user_class = graphify_rs::graph::Node {
+        id: "models_py_user".to_string(),
+        label: "User".to_string(),
+        kind: graphify_rs::graph::NodeKind::Code,
+        source_file: Some("models_py".to_string()),
+        source_location: Some("L5".to_string()),
+        community: None,
+        metadata: std::collections::HashMap::new(),
+    };
+    graph.add_node(user_class);
+
+    let app_file = graphify_rs::graph::Node {
+        id: "app_py".to_string(),
+        label: "app.py".to_string(),
+        kind: graphify_rs::graph::NodeKind::Code,
+        source_file: Some("app.py".to_string()),
+        source_location: None,
+        community: None,
+        metadata: std::collections::HashMap::new(),
+    };
+    graph.add_node(app_file);
+
+    // app.py imports from models (ImportsFrom edge)
+    // The import target "models" needs a stub node so the edge can be added to the graph.
+    let models_stub = graphify_rs::graph::Node {
+        id: "models".to_string(),
+        label: "models".to_string(),
+        kind: graphify_rs::graph::NodeKind::Code,
+        source_file: None,
+        source_location: None,
+        community: None,
+        metadata: std::collections::HashMap::new(),
+    };
+    graph.add_node(models_stub);
+
+    graph.add_edge(
+        "app_py",
+        "models",
+        graphify_rs::graph::Edge {
+            kind: EdgeKind::ImportsFrom,
+            confidence: graphify_rs::graph::Confidence::Extracted,
+            confidence_score: 1.0,
+            weight: 1.0,
+            source_file: Some("app_py".to_string()),
+            source_location: None,
+        },
+    );
+
+    let tmp = std::env::temp_dir();
+    let edges_added = call_graph::resolve_cross_file_imports(&mut graph, &tmp);
+
+    assert!(edges_added >= 1, "expected at least 1 cross-file edge, got {edges_added}");
+
+    // Verify DependsOn edge was created from app_py → models_py
+    let dep_edges: Vec<_> = graph
+        .edges()
+        .iter()
+        .filter(|(_, _, e)| e.kind == EdgeKind::DependsOn)
+        .map(|(s, t, _)| (s.to_string(), t.to_string()))
+        .collect();
+    assert!(
+        dep_edges.iter().any(|(s, t)| s == "app_py" && t == "models_py"),
+        "expected DependsOn edge from app_py to models_py, got: {dep_edges:?}"
+    );
+}
+
 // --- Unsupported language ---
 
 #[test]

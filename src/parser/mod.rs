@@ -1,15 +1,17 @@
 //! AST parsing via tree-sitter for multi-language symbol extraction.
 //!
 //! Extracts functions, classes, imports, and relationships from source code.
-//! Supports 17 languages: Rust, Python, TypeScript/JS, Go, Java, C/C++,
-//! Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C.
+//! Supports 18 languages: Rust, Python, TypeScript/JS, Go, Java, C/C++,
+//! Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, Kotlin.
 
 pub mod c_cpp;
+pub mod call_graph;
 pub mod csharp;
 pub mod elixir;
 pub mod extractor;
 pub mod go;
 pub mod java;
+pub mod kotlin;
 pub mod lua;
 pub mod objc;
 pub mod php;
@@ -76,6 +78,8 @@ impl ParserRegistry {
             ("exs", tree_sitter_elixir::LANGUAGE.into()),
             ("m", tree_sitter_objc::LANGUAGE.into()),
             ("mm", tree_sitter_objc::LANGUAGE.into()),
+            ("kt", tree_sitter_kotlin_ng::LANGUAGE.into()),
+            ("kts", tree_sitter_kotlin_ng::LANGUAGE.into()),
         ];
 
         for (ext, lang) in langs {
@@ -113,6 +117,7 @@ impl ParserRegistry {
             "ps1" => powershell::extract(root, source, file_id),
             "ex" | "exs" => elixir::extract(root, source, file_id),
             "m" | "mm" => objc::extract(root, source, file_id),
+            "kt" | "kts" => kotlin::extract(root, source, file_id),
             _ => return None,
         };
 
@@ -178,13 +183,15 @@ mod tests {
         assert!(reg.supports("exs"));
         assert!(reg.supports("m"));
         assert!(reg.supports("mm"));
+        assert!(reg.supports("kt"));
+        assert!(reg.supports("kts"));
         // Not supported
-        assert!(!reg.supports("kt"));
+        assert!(!reg.supports("haskell"));
     }
 
     #[test]
     fn test_unsupported_returns_none() {
         let mut reg = ParserRegistry::new();
-        assert!(reg.parse("kt", b"fun foo() {}", "file").is_none());
+        assert!(reg.parse("haskell", b"main = putStrLn \"hello\"", "file").is_none());
     }
 }
