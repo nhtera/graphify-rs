@@ -25,6 +25,7 @@ fn setup_project(dir: &tempfile::TempDir) -> std::path::PathBuf {
 }
 
 /// Spawn the watcher process with short debounce.
+/// Unsets LLM API keys so tests always hit the no-LLM code path.
 fn spawn_watcher(
     root: &std::path::Path,
     output: &std::path::Path,
@@ -37,6 +38,10 @@ fn spawn_watcher(
         .arg(output)
         .arg("--debounce-ms")
         .arg(debounce_ms.to_string())
+        .env_remove("ANTHROPIC_API_KEY")
+        .env_remove("ANTHROPIC_AUTH_TOKEN")
+        .env_remove("OPENAI_API_KEY")
+        .env_remove("LLM_PROVIDER")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()

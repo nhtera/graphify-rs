@@ -115,6 +115,15 @@ pub(super) async fn handle_changes(
     }
 
     if has_non_code {
+        // Always announce non-code changes (observable regardless of LLM availability).
+        let non_code_count = changes
+            .iter()
+            .filter(|(p, _)| is_non_code_file(p))
+            .count();
+        watch_println(&format!(
+            "Non-code change detected ({non_code_count} file(s))."
+        ));
+
         if let Some(client) = llm_client {
             // Auto-extract non-code files via LLM.
             let non_code_paths: Vec<(&Path, String)> = changes
@@ -157,7 +166,7 @@ pub(super) async fn handle_changes(
                 tracing::error!("Failed to save graph: {e}");
             }
         } else {
-            // No LLM client: fall back to flag file.
+            // No LLM client: write flag file so `build --update` can process later.
             let flag_path = graph_json
                 .parent()
                 .unwrap_or(Path::new("."))
@@ -165,9 +174,7 @@ pub(super) async fn handle_changes(
             if let Err(e) = std::fs::write(&flag_path, "1") {
                 tracing::error!("Failed to write needs_update flag: {e}");
             }
-            watch_println(
-                "Non-code change detected. Run `build --update` (no LLM key configured).",
-            );
+            watch_println("No LLM key configured — run `build --update` to process.");
         }
     }
 }
