@@ -19,7 +19,7 @@ File List ────────────────────→ 2. Has
 Changed Files ────────────────→ 3. Parsing (Parallel)
                                ├─ Tree-sitter AST extraction
                                ├─ Comments, signatures, definitions
-                               └─ Support: 18 languages (Rust, Python, TS/JS, Go, Java, C, C++, Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, Kotlin)
+                               └─ Support: 19 languages (Rust, Python, TS/JS, Go, Java, C, C++, Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, Kotlin, Julia)
     ↓
 Extracted Entities ───────────→ 4. Graph Construction
 (Code artifacts,                ├─ Add nodes (Code, Document, Paper, Image)
@@ -29,8 +29,9 @@ Extracted Entities ───────────→ 4. Graph Construction
 Knowledge Graph ──────────────→ 4B. LLM EXTRACTION (Phase 1B) ⏳
 (with parser edges)            ├─ Run on non-code files (.md, .txt, .rst)
                                ├─ Two modes: normal (conservative), deep (aggressive)
-                               ├─ Extract semantic relationships via Claude
+                               ├─ Extract semantic relationships via Claude/OpenAI
                                ├─ Handle retries (429+5xx), truncation (100K chars)
+                               ├─ E2E integration tests (Anthropic + OpenAI)
                                └─ Tag confidence (Inferred, 0.4-0.9)
     ↓
 Enhanced Graph ───────────────→ 5. CLUSTERING (Phase 3) ✅
@@ -57,7 +58,8 @@ Exported Data ─────────────────→ 7. Report G
                                ├─ God nodes (degree/betweenness/PageRank)
                                ├─ Community summaries (cohesion, major entities)
                                ├─ Surprising connections (cross-community edges)
-                               ├─ Suggested questions (discovery templates)
+                               ├─ Suggested questions (discovery-driven + template-based)
+                               ├─ Graph diff / snapshot comparison (--diff flag)
                                └─ Gap detection (isolated nodes, ambiguity)
     ↓
 graph_data/

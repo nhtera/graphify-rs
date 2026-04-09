@@ -7,6 +7,7 @@ pub mod community_summary;
 pub mod corpus_check;
 pub mod gaps;
 pub mod god_nodes;
+pub mod graph_diff;
 pub mod questions;
 pub mod surprising;
 pub mod token_cost;
@@ -16,22 +17,26 @@ use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
 
-/// Generate a full GRAPH_REPORT.md from the knowledge graph.
-pub fn generate_report(graph: &KnowledgeGraph, output: &Path) -> anyhow::Result<()> {
+/// Generate a full GRAPH_REPORT.md, optionally including a diff against an old snapshot.
+pub fn generate_report_with_diff(
+    graph: &KnowledgeGraph,
+    old_graph: Option<&KnowledgeGraph>,
+    output: &Path,
+) -> anyhow::Result<()> {
     let god_nodes = god_nodes::find_god_nodes(graph, 10);
     let surprising = surprising::find_surprising(graph, 5);
     let communities = community_summary::summarize_communities(graph);
     let gap_analysis = gaps::compute_gaps(graph, &communities);
     let hyperedges = gaps::find_hyperedges(graph);
     let ambiguous = ambiguous_edges::find_ambiguous_edges(graph);
-    let suggested = questions::generate_questions(
+    let suggested = questions::generate_questions_with_discovery(
         &god_nodes,
         &communities,
         &surprising,
         !gap_analysis.isolated_nodes.is_empty(),
+        graph,
     );
 
-    // Corpus check: collect unique source files from nodes.
     let graph_dir = output.parent().unwrap_or(Path::new("."));
     let source_files: Vec<String> = {
         let mut seen = HashSet::new();
@@ -43,8 +48,6 @@ pub fn generate_report(graph: &KnowledgeGraph, output: &Path) -> anyhow::Result<
             .collect()
     };
     let corpus = corpus_check::check_corpus(&source_files, graph_dir);
-
-    // Token cost (optional — only present if LLM extraction was used).
     let token_cost = token_cost::read_token_cost(graph_dir);
 
     let mut buf = std::io::BufWriter::new(std::fs::File::create(output)?);
@@ -53,6 +56,13 @@ pub fn generate_report(graph: &KnowledgeGraph, output: &Path) -> anyhow::Result<
     write_summary(&mut buf, graph, &communities)?;
     write_corpus_check(&mut buf, &corpus)?;
     write_token_cost(&mut buf, &token_cost)?;
+
+    // Diff section (if old graph provided)
+    if let Some(old) = old_graph {
+        let diff = graph_diff::graph_diff(old, graph);
+        write_diff(&mut buf, &diff)?;
+    }
+
     write_god_nodes(&mut buf, &god_nodes)?;
     write_communities(&mut buf, &communities)?;
     write_surprising(&mut buf, &surprising)?;
@@ -63,6 +73,11 @@ pub fn generate_report(graph: &KnowledgeGraph, output: &Path) -> anyhow::Result<
 
     buf.flush()?;
     Ok(())
+}
+
+/// Generate a full GRAPH_REPORT.md from the knowledge graph.
+pub fn generate_report(graph: &KnowledgeGraph, output: &Path) -> anyhow::Result<()> {
+    generate_report_with_diff(graph, None, output)
 }
 
 fn write_summary(
@@ -270,5 +285,52 @@ fn write_questions(w: &mut impl Write, questions: &[String]) -> anyhow::Result<(
         }
         writeln!(w)?;
     }
+    Ok(())
+}
+
+fn write_diff(w: &mut impl Write, diff: &graph_diff::GraphDiff) -> anyhow::Result<()> {
+    writeln!(w, "## Changes Since Last Snapshot\n")?;
+    writeln!(w, "_{}_\n", diff.summary)?;
+
+    if !diff.new_nodes.is_empty() {
+        writeln!(w, "### New Nodes\n")?;
+        for n in &diff.new_nodes {
+            writeln!(w, "- **{}** ({})", n.label, n.id)?;
+        }
+        writeln!(w)?;
+    }
+
+    if !diff.removed_nodes.is_empty() {
+        writeln!(w, "### Removed Nodes\n")?;
+        for n in &diff.removed_nodes {
+            writeln!(w, "- ~~{}~~ ({})", n.label, n.id)?;
+        }
+        writeln!(w)?;
+    }
+
+    if !diff.new_edges.is_empty() {
+        writeln!(w, "### New Edges\n")?;
+        for e in &diff.new_edges {
+            writeln!(w, "- **{}** → **{}** — {} ({})", e.from, e.to, e.relation, e.confidence)?;
+        }
+        writeln!(w)?;
+    }
+
+    if !diff.removed_edges.is_empty() {
+        writeln!(w, "### Removed Edges\n")?;
+        for e in &diff.removed_edges {
+            writeln!(w, "- ~~{}~~ → ~~{}~~ — {} ({})", e.from, e.to, e.relation, e.confidence)?;
+        }
+        writeln!(w)?;
+    }
+
+    if diff.new_nodes.is_empty()
+        && diff.removed_nodes.is_empty()
+        && diff.new_edges.is_empty()
+        && diff.removed_edges.is_empty()
+    {
+        writeln!(w, "_No changes detected._\n")?;
+    }
+
     Ok(())
 }

@@ -18,6 +18,7 @@ Entry point. Handles async command dispatch and error handling.
 #### `src/cli.rs`
 Clap derive CLI definition. Defines all 8 commands and their arguments:
 - `build`, `add`, `query`, `report`, `watch`, `spec`, `lint`, `export`
+- Install subcommand: supports `cursor`, `trae`, `trae-cn` platforms
 
 #### `src/config.rs`
 GlobalConfig struct with CLI > env > file > defaults precedence.
@@ -140,7 +141,7 @@ Multi-format export command with format validation and graph loading.
 
 ### Build Discovery Module (`src/commands/build_discovery.rs`) **[COMPLETE - Phase 2]**
 File traversal, classification, and filtering.
-- Supports: Markdown, Rust, Python, TypeScript, Go, Java, C, C++, Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, JSON, YAML, TOML, plaintext (23 file extensions total)
+- Supports: Markdown, Rust, Python, TypeScript, Go, Java, C, C++, Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, Kotlin, Julia, JSON, YAML, TOML, plaintext (24 file extensions total)
 - Filters: `.env`, credentials, node_modules, `.git`, venv, __pycache__
 - Hashing strategy for incremental detection
 
@@ -205,6 +206,8 @@ Public API for parsing. Routes to language-specific parsers.
 - **PowerShell** (`src/parser/powershell.rs`) **[NEW - Phase 2]**
 - **Elixir** (`src/parser/elixir.rs`) **[NEW - Phase 2]**
 - **Objective-C** (`src/parser/objc.rs`) **[NEW - Phase 2]**
+- **Kotlin** (`src/parser/kotlin.rs`) **[NEW - Phase 2]**
+- **Julia** (`src/parser/julia.rs`) **[NEW - Phase 2]**
 
 ### Cluster Module (`src/cluster/`) **[COMPLETE - Phase 3]**
 
@@ -270,7 +273,8 @@ Thread-safe token accumulator.
 #### `src/report/mod.rs`
 **Report assembler** — Main entry point for report generation.
 - `generate_report()` — Dispatcher that coordinates all report components
-- Constructs GRAPH_REPORT.md with sections for god nodes, community summaries, gaps, questions
+- `--diff` flag for graph snapshot comparison
+- Constructs GRAPH_REPORT.md with sections for god nodes, community summaries, gaps, questions, and diffs
 
 #### `src/report/god_nodes.rs`
 **Top N nodes analysis** — Identifies influential nodes by multiple centrality metrics.
@@ -294,10 +298,10 @@ Thread-safe token accumulator.
 - Average confidence level per community
 
 #### `src/report/questions.rs`
-**Template-based suggested questions** — Generates Q&A starters.
-- Question templates for graph exploration
-- Parameterized by god nodes and communities
-- Encourages discovery of relationships
+**Discovery-driven question generation** — Generates Q&A starters via graph exploration.
+- Walks graph directly to find AMBIGUOUS edges, bridge nodes, INFERRED edges, isolated nodes
+- Combined with template-based questions for parameterized exploration
+- Encourages discovery of relationships and anomalies
 
 #### `src/report/gaps.rs`
 **Graph inconsistency detection** — Identifies quality issues.
@@ -306,6 +310,13 @@ Thread-safe token accumulator.
 - High ambiguity ratio (low-confidence edges)
 - Hyperedges (nodes with many weak edges)
 - Returns severity levels and remediation hints
+
+#### `src/report/graph_diff.rs`
+**Graph snapshot comparison** — Compares two graph versions.
+- Loads old graph snapshot (--diff OLD_GRAPH.json)
+- Detects new/removed nodes and edges
+- Calculates community drift metrics
+- Reports structural changes for drift analysis
 
 ### Export Module (`src/export/`) **[COMPLETE - Phase 4]**
 
@@ -384,6 +395,7 @@ Shared utilities.
 - `e2e_query.rs` — **10 tests ACTIVE** (Phase 6 complete)
 - `e2e_lint.rs` — **10 tests ACTIVE** (Phase 7 complete)
 - `e2e_watch.rs` — **8 tests ACTIVE** (Phase 8 complete)
+- `e2e_llm_integration.rs` — **E2E tests ACTIVE** (Anthropic + OpenAI, run with --ignored)
 - `e2e_add.rs` — 16 tests (pending, Phase 9)
 - `e2e_incremental.rs` — 1 test (pending, Phase 9)
 - `e2e_security.rs` — 3 tests (pending, Phase 10)

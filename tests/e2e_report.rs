@@ -3,7 +3,7 @@
 mod common;
 
 use graphify_rs::graph::{Confidence, Edge, EdgeKind, KnowledgeGraph, Node, NodeKind};
-use graphify_rs::report::generate_report;
+use graphify_rs::report::{generate_report, generate_report_with_diff, graph_diff};
 use tempfile::TempDir;
 
 fn make_node(id: &str, kind: NodeKind, community: Option<u32>) -> Node {
@@ -223,4 +223,77 @@ fn test_report_hyperedges() {
         content.contains("lib_rs") && content.contains("Imports"),
         "Should detect hyperedge pattern for lib_rs with 3+ import sources"
     );
+}
+
+// ============================================================
+// Graph Diff Tests
+// ============================================================
+
+#[test]
+fn test_diff_identical_graphs() {
+    let graph = build_report_graph();
+    let diff = graph_diff::graph_diff(&graph, &graph);
+
+    assert!(diff.new_nodes.is_empty());
+    assert!(diff.removed_nodes.is_empty());
+    assert!(diff.new_edges.is_empty());
+    assert!(diff.removed_edges.is_empty());
+    assert!(diff.summary.contains("0 new nodes"));
+}
+
+#[test]
+fn test_diff_node_addition() {
+    let old = build_report_graph();
+    let mut new = build_report_graph();
+    new.add_node(make_node("new_file_rs", NodeKind::Code, Some(0)));
+
+    let diff = graph_diff::graph_diff(&old, &new);
+    assert_eq!(diff.new_nodes.len(), 1);
+    assert_eq!(diff.new_nodes[0].id, "new_file_rs");
+    assert!(diff.removed_nodes.is_empty());
+}
+
+#[test]
+fn test_diff_node_removal() {
+    let old = build_report_graph();
+    let mut new = build_report_graph();
+    new.remove_node("orphan_txt");
+
+    let diff = graph_diff::graph_diff(&old, &new);
+    assert!(diff.new_nodes.is_empty());
+    assert_eq!(diff.removed_nodes.len(), 1);
+    assert_eq!(diff.removed_nodes[0].id, "orphan_txt");
+}
+
+#[test]
+fn test_diff_edge_changes() {
+    let old = build_report_graph();
+    let mut new = build_report_graph();
+    // Add a new edge in the new graph
+    new.add_edge(
+        "orphan_txt",
+        "readme_md",
+        make_edge(EdgeKind::References, Confidence::Inferred, 0.6),
+    );
+
+    let diff = graph_diff::graph_diff(&old, &new);
+    assert_eq!(diff.new_edges.len(), 1);
+    assert!(diff.new_edges[0].relation.contains("References"));
+}
+
+#[test]
+fn test_diff_report_output() {
+    let dir = TempDir::new().unwrap();
+    let output = dir.path().join("report_diff.md");
+
+    let old = build_report_graph();
+    let mut new = build_report_graph();
+    new.add_node(make_node("brand_new", NodeKind::Code, Some(0)));
+
+    generate_report_with_diff(&new, Some(&old), &output).unwrap();
+
+    let content = std::fs::read_to_string(&output).unwrap();
+    assert!(content.contains("## Changes Since Last Snapshot"));
+    assert!(content.contains("brand_new"));
+    assert!(content.contains("### New Nodes"));
 }

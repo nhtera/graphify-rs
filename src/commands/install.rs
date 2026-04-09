@@ -29,6 +29,12 @@ pub enum InstallPlatform {
     Droid,
     /// Install for Windows (AppData)
     Windows,
+    /// Install for Cursor
+    Cursor,
+    /// Install for Trae
+    Trae,
+    /// Install for Trae CN
+    TraeCn,
 }
 
 struct PlatformConfig {
@@ -71,6 +77,21 @@ const PLATFORMS: &[(&str, PlatformConfig)] = &[
         agent_file: "CLAUDE.md",
         name: "Windows",
     }),
+    ("cursor", PlatformConfig {
+        skill_dir: ".cursor/skills/graphify",
+        agent_file: "AGENTS.md",
+        name: "Cursor",
+    }),
+    ("trae", PlatformConfig {
+        skill_dir: ".trae/skills/graphify",
+        agent_file: "AGENTS.md",
+        name: "Trae",
+    }),
+    ("trae-cn", PlatformConfig {
+        skill_dir: ".trae-cn/skills/graphify",
+        agent_file: "AGENTS.md",
+        name: "Trae CN",
+    }),
 ];
 
 pub async fn run(args: InstallArgs) -> anyhow::Result<()> {
@@ -81,6 +102,9 @@ pub async fn run(args: InstallArgs) -> anyhow::Result<()> {
         InstallPlatform::Claw => "claw",
         InstallPlatform::Droid => "droid",
         InstallPlatform::Windows => "windows",
+        InstallPlatform::Cursor => "cursor",
+        InstallPlatform::Trae => "trae",
+        InstallPlatform::TraeCn => "trae-cn",
     };
 
     let config = PLATFORMS

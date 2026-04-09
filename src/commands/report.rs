@@ -1,7 +1,7 @@
 //! Report command — generate GRAPH_REPORT.md with god nodes & insights.
 
 use crate::graph::KnowledgeGraph;
-use crate::report::generate_report;
+use crate::report::{generate_report, generate_report_with_diff};
 use std::path::{Path, PathBuf};
 
 /// Arguments for the `report` subcommand.
@@ -14,6 +14,10 @@ pub struct ReportArgs {
     /// Output file path for report
     #[arg(short, long)]
     pub output: Option<PathBuf>,
+
+    /// Compare current graph with an old snapshot (path to old graph.json)
+    #[arg(long, value_name = "OLD_GRAPH_JSON")]
+    pub diff: Option<PathBuf>,
 
     /// Verbose output
     #[arg(short, long)]
@@ -40,7 +44,19 @@ pub async fn run(args: ReportArgs) -> anyhow::Result<()> {
         std::fs::create_dir_all(parent)?;
     }
 
-    generate_report(&graph, &output)?;
+    if let Some(diff_path) = &args.diff {
+        // Validate diff path exists
+        if !diff_path.exists() {
+            anyhow::bail!(
+                "Old graph snapshot not found: '{}'. Provide a valid graph.json path.",
+                diff_path.display()
+            );
+        }
+        let old_graph = KnowledgeGraph::load_from_json(diff_path)?;
+        generate_report_with_diff(&graph, Some(&old_graph), &output)?;
+    } else {
+        generate_report(&graph, &output)?;
+    }
 
     if args.verbose {
         println!("Report written to {}", output.display());

@@ -171,7 +171,7 @@ pub fn classify_file(path: &Path) -> Option<NodeKind> {
         // Code
         "rs" | "py" | "js" | "ts" | "go" | "java" | "c" | "cpp" | "h" | "rb" | "cs" | "kt"
         | "scala" | "php" | "swift" | "lua" | "zig" | "ex" | "exs" | "sh" | "bash" | "zsh"
-        | "ps1" | "jsx" | "tsx" | "vue" | "svelte" | "m" | "mm" => Some(NodeKind::Code),
+        | "ps1" | "jsx" | "tsx" | "vue" | "svelte" | "m" | "mm" | "jl" => Some(NodeKind::Code),
 
         // Documents
         "md" | "txt" | "rst" | "adoc" | "org" => Some(NodeKind::Document),
