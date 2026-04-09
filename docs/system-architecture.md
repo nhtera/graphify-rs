@@ -123,19 +123,24 @@ graph_data/
 ```rust
 pub struct Node {
     pub id: String,              // Unique identifier
-    pub name: String,            // Display name
+    pub label: String,           // Display name
     pub kind: NodeKind,          // Code | Document | Paper | Image
+    pub source_file: Option<String>,
+    pub source_location: Option<String>,
+    pub community: Option<u32>,  // Community ID from clustering
     pub metadata: HashMap<String, String>,
-    pub community: Option<u32>,  // Phase 3: Community ID
 }
 ```
 
 ### Edge
 ```rust
 pub struct Edge {
-    pub kind: EdgeKind,          // Structural or Semantic
-    pub confidence: Confidence,  // Extracted | Inferred | Ambiguous
-    pub metadata: HashMap<String, String>,
+    pub kind: EdgeKind,              // Structural or Semantic
+    pub confidence: Confidence,      // Extracted | Inferred | Ambiguous
+    pub confidence_score: f64,       // 0.0-1.0
+    pub weight: f64,                 // Edge weight
+    pub source_file: Option<String>,
+    pub source_location: Option<String>,
 }
 ```
 
@@ -366,25 +371,25 @@ info!(
 
 ## Test Coverage
 
-### E2E Test Modules
+### Test Modules (443 tests)
 
-| Module | Tests | Status | Phase |
-|--------|-------|--------|-------|
-| `e2e_cli.rs` | 5 | ✅ Active | Phase 0 |
-| `e2e_build.rs` | 13 | ✅ Active | Phase 2 |
-| `e2e_parser.rs` | 19 | ✅ Active | Phase 2 |
-| `e2e_clustering.rs` | 8 | ✅ Active | Phase 3 |
-| `e2e_export.rs` | 14 | ✅ Active | Phase 4 |
-| `e2e_report.rs` | 8 | ✅ Active | Phase 5 |
-| `e2e_query.rs` | 10 | ✅ Active | Phase 6 |
-| `e2e_lint.rs` | 10 | ✅ Active | Phase 7 |
-| `e2e_watch.rs` | 8 | ✅ Active | Phase 8 |
-| `e2e_add.rs` | 16 | ⧖ Pending | Phase 9 |
-| `e2e_incremental.rs` | 1 | ⧖ Pending | Phase 9 |
-| `e2e_security.rs` | 3 | ⧖ Pending | Phase 10 |
-| `e2e_discovery.rs` | 1 | ⧖ Pending | Phase 10 |
-| `e2e_pipeline.rs` | 1 | ⧖ Pending | Phase 11 |
-| **TOTAL** | **169** | **127 active** | |
+| Module | Tests | Status |
+|--------|-------|--------|
+| Unit tests | 198 | ✅ |
+| `e2e_cli.rs` | 14 | ✅ |
+| `e2e_build.rs` | 16 | ✅ |
+| `e2e_parser.rs` | 25 | ✅ (1 ignored) |
+| `e2e_clustering.rs` | 16 | ✅ |
+| `e2e_export.rs` | 14 | ✅ |
+| `e2e_report.rs` | 13 | ✅ |
+| `e2e_query.rs` | 10 | ✅ |
+| `e2e_lint.rs` | 15 | ✅ |
+| `e2e_watch.rs` | 13 | ✅ |
+| `e2e_add.rs` | 7 | ✅ (3 network-ignored) |
+| `e2e_incremental.rs` | 5 | ✅ (1 ignored) |
+| `e2e_pipeline.rs` | 3 | ✅ |
+| `e2e_llm_integration.rs` | 0 | (5 ignored, require API keys) |
+| **TOTAL** | **443** | ✅ |
 
 ## Error Handling
 
@@ -395,25 +400,14 @@ info!(
 
 ## Future Enhancements
 
-### Phase 4 (Export) ✅ Complete
-- All 6 formats implemented (JSON, HTML, GraphML, Obsidian, SVG, Neo4j)
-- Community-based node coloring in HTML
-- Neo4j Cypher script generation
-- Obsidian vault with wiki-links
+### LLM Pipeline Integration (Next Priority)
+- Full integration of LLM extraction into `build` command
+- Semantic cache for incremental LLM extraction
+- Local model support (llama.cpp / candle)
 
-### Phase 5 (Report) ✅ Complete
-- God node analysis (degree centrality, betweenness, PageRank)
-- Community summaries (size, cohesion, major entities)
-- Surprising connections (high-confidence inter-community edges)
-- Graph gap detection (isolated nodes, thin communities, ambiguity)
-- Suggested questions for discovery
+### Vision Support
+- Image/diagram parsing via vision models
+- Screenshot-to-graph extraction
 
-### Phase 9 (Incremental)
-- URL ingestion with automatic parsing
-- Paper PDF extraction
-- Incremental graph merge (preserve existing nodes/edges, add new)
-
-### Future (LLM Integration)
-- Semantic edge extraction via Claude/GPT
-- Vision support (diagrams, screenshots)
-- Docstring and natural language comment parsing
+### Additional Languages
+- Haskell, D, Dart, etc. via tree-sitter

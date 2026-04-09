@@ -1,8 +1,8 @@
 # Development Roadmap - graphify-rs
 
-**Last Updated:** 2026-04-08
-**Current Status:** Phases 1-11 Complete + Phase 1B (LLM) Starting
-**Next Phase:** Phase 1B LLM Integration (semantic extraction on document corpus)
+**Last Updated:** 2026-04-10
+**Current Status:** Phases 1-11 Complete + Phase 1B (LLM) In Progress + Python Parity Gaps Closed
+**Next Phase:** Phase 1B LLM Integration (full pipeline integration)
 
 ## Project Vision
 
@@ -31,15 +31,14 @@ Build the best-in-class personal knowledge graph tool:
 **Status:** Done | **Tests:** 19+1 passing | **Effort:** 10h | **Completed:** 2026-04-08 → 2026-04-09 (Phase 02 expansion)
 
 **What was built:**
-- Tree-sitter integration (17 languages, 23 file extensions total)
+- Tree-sitter integration (19 languages, 26 file extensions total)
   - Original: Rust, Python, TypeScript, Go, Java, C, C++
-  - New: Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C
-  - Dropped: Kotlin (incompatible with tree-sitter 0.26)
+  - Expanded: Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, Kotlin, Julia
 - Language-specific parsers:
   - Extract: comments, function signatures, class definitions, imports
   - Deterministic parsing with proper error recovery
 - File discovery & classification
-  - Support 23 file extensions across 17 languages
+  - Support 26 file extensions across 19 languages
   - Filter sensitive files (.env, .git, venv)
   - Content hashing for incremental detection
 - Build command (Steps 1-4)
@@ -47,7 +46,7 @@ Build the best-in-class personal knowledge graph tool:
   - HTML visualization generation
   - Progress tracking
 
-**Output:** Can now extract structure from 17-language codebases (was 7 languages)
+**Output:** Can now extract structure from 19-language codebases
 
 ---
 
@@ -263,6 +262,26 @@ Build the best-in-class personal knowledge graph tool:
 
 ---
 
+### Python Parity Gaps ✅ COMPLETE
+**Status:** Done | **Tests:** +204 new | **Completed:** 2026-04-10
+
+**What was built:**
+- **Kotlin + Julia parsers** — 2 new tree-sitter language integrations bringing total to 19 languages
+- **Graph diff / snapshot comparison** — `report --diff old.json` compares graph evolution over time
+- **Discovery-based questions** — 4 graph walkers (ambiguous edges, bridge nodes, inferred edges, isolated nodes)
+- **LLM E2E integration tests** — Anthropic + OpenAI extraction tests (5 tests, `#[ignore]`)
+- **IDE install targets** — Cursor, Trae, TraeCn added to install command
+- **Report DRY refactor** — `generate_report()` delegates to `generate_report_with_diff()`
+- **Julia AST fix** — Custom name extractors for non-standard tree-sitter-julia grammar
+
+**Test Results:**
+- **Total:** 443 tests passing, 11 ignored (network/env-dependent)
+- All existing tests unaffected
+
+**Output:** Full Python parity + enhanced analysis capabilities
+
+---
+
 ## Milestone Summary
 
 | Milestone | Phases | Status | Tests | LOC (est.) |
@@ -276,44 +295,48 @@ Build the best-in-class personal knowledge graph tool:
 | **Watch** | 1-8 | ✅ Complete | 82/82 | ~2,000 |
 | **Add & Incremental** | 1-9 | ✅ Complete | 98/98 | ~2,400 |
 | **Full Parity** | 1-11 | ✅ Complete | 239/239 | ~3,500 |
+| **Parity Gaps** | Post-11 | ✅ Complete | 443/443 | ~4,500 |
 
 ## Test Status
 
-**Final:** 239 active tests passing, 6 ignored (not from Phase 11)
+**Final:** 443 active tests passing, 11 ignored (network/env-dependent)
 
 ```
-✅ COMPLETE (239 tests):
-├─ e2e_cli: 5/5
-├─ e2e_build: 14/14 (includes incremental test)
-├─ e2e_parser: 19/19
-├─ e2e_clustering: 8/8
-├─ e2e_export: 14/14
-├─ e2e_report: 8/8
-├─ e2e_query: 10/10
-├─ e2e_lint: 10/10
-├─ e2e_watch: 8/8
-├─ e2e_add: 7/10 (3 network tests ignored)
-├─ e2e_incremental: 5/6 (1 semantic-cache test ignored)
-├─ e2e_pipeline: 3/3 ✅ (NEW)
-└─ Unit tests: 127 (graph, config, error handling, clustering, export, query, lint, watch, ingest, cache)
+✅ COMPLETE (443 tests):
+├─ Unit tests: 198
+├─ e2e_cli: 14
+├─ e2e_build: 16
+├─ e2e_parser: 25 (1 ignored)
+├─ e2e_clustering: 16
+├─ e2e_export: 14
+├─ e2e_report: 13
+├─ e2e_query: 10
+├─ e2e_lint: 15
+├─ e2e_watch: 13
+├─ e2e_add: 7 (3 network tests ignored)
+├─ e2e_incremental: 5 (1 semantic-cache test ignored)
+├─ e2e_pipeline: 3
+├─ e2e_llm_integration: 0 (5 require API keys, ignored)
+└─ Other: 30+
 
-⧖ IGNORED (6 tests — out of scope):
+⧖ IGNORED (11 tests — require API keys / network):
 ├─ e2e_add (network): 3 tests (arXiv, URL, tweet)
-├─ e2e_add (env config): 1 test
-└─ e2e_incremental (semantic cache): 1 test
+├─ e2e_parser: 1 test
+├─ e2e_incremental (semantic cache): 1 test
+├─ e2e_llm_integration: 5 tests (Anthropic/OpenAI)
+└─ e2e_build (env config): 1 test
 ```
 
 ## Deferred to Future Plan
 
-These features are **out of scope** for Phase 1-11:
+These features are **out of scope** for current development:
 
-- **LLM Integration** — Claude/GPT semantic extraction (requires API design)
+- **LLM Pipeline Integration** — Full LLM extraction into build pipeline (API client exists, integration pending)
 - **Vision Support** — Image/diagram parsing (requires vision model integration)
 - **Git Hooks** — Post-commit/post-checkout automation
-- **Platform Install** — claude/codex/opencode installation helpers
 - **Benchmark Command** — Performance profiling utilities
-- **Additional Languages** — Node.js, Kotlin, D, etc. (beyond current 17)
 - **Semantic Cache** — LLM result caching for incremental extraction
+- **Additional Languages** — Haskell, D, Dart, etc.
 
 ## Success Metrics (Current)
 
@@ -332,8 +355,7 @@ These features are **out of scope** for Phase 1-11:
 
 ## Known Limitations
 
-- **No LLM extraction yet** — All nodes currently from parser + user input
+- **LLM not in build pipeline** — API clients exist but aren't integrated into `build` command yet
 - **No vision support** — Images/diagrams not parsed
-- **17 languages** — Additional coverage available (Node.js, Kotlin, D, etc.)
-- **No git integration** — Hooks not implemented
 - **Single-threaded clustering** — Louvain could be parallelized (low priority)
+- **No git integration** — Hooks not implemented

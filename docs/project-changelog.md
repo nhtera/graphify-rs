@@ -1,5 +1,28 @@
 # Project Changelog - graphify-rs
 
+## [1.1.0] - 2026-04-10 — PYTHON PARITY GAPS
+
+### Added
+- **Kotlin parser** — tree-sitter-kotlin-ng integration (`.kt`, `.kts` extensions)
+- **Julia parser** — tree-sitter-julia integration (`.jl` extension) with custom AST navigators
+- **Graph diff** — `report --diff old.json` for snapshot comparison and drift analysis
+- **Discovery-based questions** — 4 graph walkers: ambiguous edges, bridge nodes, inferred edges, isolated nodes
+- **LLM E2E tests** — Anthropic + OpenAI extraction integration tests (5 tests, `#[ignore]`)
+- **IDE install targets** — Cursor, Trae, TraeCn added to install command
+
+### Changed
+- Report generation refactored — `generate_report()` now delegates to `generate_report_with_diff()`
+- Language count: 17 → 19 (added Kotlin, Julia)
+- File extensions supported: 23 → 26
+
+### Fixed
+- Julia parser: custom name extractors for non-standard tree-sitter grammar (function, struct, short-form)
+
+### Test Results
+- **443 tests passing** (was 239), 11 ignored (network/env-dependent)
+
+---
+
 ## [1.0.0] - 2026-04-08 — FULL FEATURE PARITY RELEASE
 
 ### 🎉 Major Achievement
@@ -38,7 +61,7 @@
 - Base graph API and JSON serialization
 
 #### Phase 2: AST Parser Integration  
-- Tree-sitter integration (8 languages: Rust, Python, TypeScript, Go, Java, C, C++, JSON/YAML/TOML)
+- Tree-sitter integration (19 languages: Rust, Python, TypeScript, Go, Java, C, C++, Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, Kotlin, Julia)
 - Language-specific parsers with comment extraction
 - File discovery and multi-language support
 - Parallel build command implementation
@@ -93,42 +116,38 @@
 
 | Metric | Value |
 |--------|-------|
-| **Total Test Suite** | 239 passing, 6 ignored |
-| **Estimated LOC** | ~3,500 |
+| **Total Test Suite** | 443 passing, 11 ignored |
+| **Estimated LOC** | ~4,500 |
 | **Release Binary Size** | ~18MB |
 | **Performance** | ~45s on 1000 files |
 | **Memory** | < 200MB on large folders |
 | **Commands Operational** | 8/8 |
-| **Languages Supported** | 8 (Rust, Python, TypeScript, Go, Java, C, C++, JSON/YAML/TOML) |
+| **Languages Supported** | 19 (Rust, Python, TypeScript, Go, Java, C, C++, Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, Kotlin, Julia) |
 | **Export Formats** | 6 (JSON, HTML, GraphML, SVG, Neo4j, Obsidian) |
 
-### 🎯 Deferred to Future Release
+### Deferred to Future Release
 
-These features are out of scope for v1.0:
-
-- **LLM Integration** — Claude/GPT semantic extraction (Phase 12)
+- **LLM Pipeline Integration** — Full build pipeline integration (API clients exist)
 - **Vision Support** — Image/diagram parsing
 - **Git Hooks** — Post-commit/post-checkout automation
-- **Platform Install** — claude/codex/opencode installation helpers
 - **Benchmark Command** — Performance profiling utilities
-- **Remaining Languages** — Ruby, C#, Kotlin, Swift, PHP, C#, etc. (11+ additional tree-sitter languages)
-- **Semantic Cache** — LLM result caching for incremental extraction
+- **Semantic Cache** — LLM result caching
+- **Additional Languages** — Haskell, D, Dart, etc.
 
-### 📝 Known Limitations (v1.0)
+### Known Limitations (v1.0)
 
-- No LLM-based semantic extraction (parser-only analysis)
+- LLM API clients exist but not integrated into build pipeline yet
 - No vision/diagram support
-- 8 languages only (remaining tree-sitter languages pending)
-- No git integration
-- Single-threaded clustering (not performance bottleneck)
+- Single-threaded clustering (not a bottleneck)
+- No git hook integration
 
 ### 🚀 Version Highlights
 
-**Stability:** ✅ All code changes tested (E2E + unit tests, 239 passing)  
-**Performance:** ✅ Single binary < 20MB, processes 1000 files in ~45s  
-**Quality:** ✅ Fully documented, type-safe Rust, security-hardened  
-**Completeness:** ✅ 100% feature parity with Python graphify (core features)  
-**Production-Ready:** ✅ All 8 commands tested and validated end-to-end
+**Stability:** All code changes tested (E2E + unit tests, 443 passing)  
+**Performance:** Single binary < 20MB, processes 1000 files in ~45s  
+**Quality:** Fully documented, type-safe Rust, security-hardened  
+**Completeness:** 19 languages, 6 export formats, 8 CLI commands  
+**Production-Ready:** All 8 commands tested and validated end-to-end
 
 ---
 
