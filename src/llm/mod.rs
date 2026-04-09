@@ -5,6 +5,7 @@
 
 pub mod client;
 pub mod extraction;
+pub mod openai;
 pub mod prompt;
 pub mod token_tracker;
 

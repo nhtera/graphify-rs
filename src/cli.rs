@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand};
 use crate::commands::{
     add::AddArgs, bench::BenchArgs, build::BuildArgs, export::ExportArgs, hooks::HooksArgs,
     install::InstallArgs, lint::LintArgs, query::QueryArgs, report::ReportArgs, serve::ServeArgs,
-    spec::SpecArgs, watch::WatchArgs,
+    spec::SpecArgs, validate::ValidateArgs, watch::WatchArgs,
 };
 
 #[derive(Parser, Debug)]
@@ -46,4 +46,6 @@ pub enum Commands {
     Serve(ServeArgs),
     /// Benchmark graph query efficiency vs raw corpus
     Bench(BenchArgs),
+    /// Validate graph data and extraction results
+    Validate(ValidateArgs),
 }

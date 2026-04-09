@@ -114,6 +114,46 @@ pub fn hash_file_contents(path: &Path) -> anyhow::Result<String> {
     Ok(hex)
 }
 
+// ---------------------------------------------------------------------------
+// Per-file semantic cache — stores LLM extraction results keyed by content hash.
+// ---------------------------------------------------------------------------
+
+/// Per-file semantic cache directory: `{output}/semantic_cache/{hash}.json`.
+/// Allows skipping LLM extraction for files whose content hasn't changed.
+pub struct SemanticCache {
+    cache_dir: std::path::PathBuf,
+}
+
+impl SemanticCache {
+    /// Create or open a semantic cache at the given directory.
+    pub fn new(output_dir: &Path) -> Self {
+        let cache_dir = output_dir.join("semantic_cache");
+        Self { cache_dir }
+    }
+
+    /// Check if a cached extraction result exists for the given content hash.
+    pub fn get(&self, content_hash: &str) -> Option<String> {
+        let path = self.cache_dir.join(format!("{content_hash}.json"));
+        std::fs::read_to_string(path).ok()
+    }
+
+    /// Store an extraction result JSON for the given content hash.
+    pub fn put(&self, content_hash: &str, json: &str) -> anyhow::Result<()> {
+        std::fs::create_dir_all(&self.cache_dir)
+            .context("Failed to create semantic cache directory")?;
+        let path = self.cache_dir.join(format!("{content_hash}.json"));
+        std::fs::write(path, json).context("Failed to write semantic cache entry")?;
+        Ok(())
+    }
+
+    /// Check if an entry exists without reading it.
+    pub fn has(&self, content_hash: &str) -> bool {
+        self.cache_dir
+            .join(format!("{content_hash}.json"))
+            .exists()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

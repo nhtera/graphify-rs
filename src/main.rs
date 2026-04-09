@@ -23,5 +23,6 @@ async fn main() -> anyhow::Result<()> {
         Commands::Install(args) => graphify_rs::commands::install::run(args).await,
         Commands::Serve(args) => graphify_rs::commands::serve::run(args).await,
         Commands::Bench(args) => graphify_rs::commands::bench::run(args).await,
+        Commands::Validate(args) => graphify_rs::commands::validate::run(args).await,
     }
 }

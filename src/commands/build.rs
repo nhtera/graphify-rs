@@ -7,6 +7,7 @@ use crate::config::GlobalConfig;
 use crate::graph::{KnowledgeGraph, Node};
 use crate::ingest::cache::{hash_file_contents, IncrementalCache};
 use crate::llm::client::AnthropicClient;
+use crate::llm::openai::OpenAiClient;
 use crate::llm::ExtractionMode;
 use crate::parser::ParserRegistry;
 use crate::parser::call_graph;
@@ -249,7 +250,14 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
 
     // Step 4b: LLM extraction — semantic analysis of non-code files
     let extraction_mode = ExtractionMode::from_str_lossy(&args.mode);
-    let llm_client = AnthropicClient::from_config(&config.llm).ok();
+    let llm_client: Option<Box<dyn crate::llm::LlmClient>> = match config.llm.provider_name() {
+        "openai" | "gpt" => OpenAiClient::from_config(&config.llm)
+            .ok()
+            .map(|c| Box::new(c) as Box<dyn crate::llm::LlmClient>),
+        _ => AnthropicClient::from_config(&config.llm)
+            .ok()
+            .map(|c| Box::new(c) as Box<dyn crate::llm::LlmClient>),
+    };
 
     let llm_stats = if let Some(client) = &llm_client {
         let stats = build_llm_extraction::run_llm_extraction(
@@ -257,7 +265,7 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
             &entries_to_process,
             &args.path,
             extraction_mode,
-            client,
+            client.as_ref(),
         )
         .await;
         Some(stats)
@@ -290,6 +298,11 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     let graph_json_path = config.output_dir.join("graph.json");
     graph.save_to_json(&graph_json_path)?;
     tracing::info!("Graph saved to: {}", graph_json_path.display());
+
+    // Step 6b: Generate manifest.json (file list + types + word counts)
+    let manifest_path = config.output_dir.join("manifest.json");
+    generate_manifest(&file_entries, &args.path, &manifest_path)?;
+    tracing::info!("Manifest saved to: {}", manifest_path.display());
 
     // Summary
     print_summary(
@@ -427,6 +440,44 @@ fn run_rationale_extraction(
     }
 
     total
+}
+
+/// Generate manifest.json — file list with types and word counts.
+fn generate_manifest(
+    entries: &[FileEntry],
+    root: &std::path::Path,
+    output: &std::path::Path,
+) -> anyhow::Result<()> {
+    let items: Vec<serde_json::Value> = entries
+        .iter()
+        .map(|entry| {
+            let rel = entry
+                .path
+                .strip_prefix(root)
+                .unwrap_or(&entry.path)
+                .to_string_lossy()
+                .to_string();
+            let word_count = std::fs::read_to_string(&entry.path)
+                .map(|c| c.split_whitespace().count())
+                .unwrap_or(0);
+            serde_json::json!({
+                "path": rel,
+                "kind": format!("{:?}", entry.kind),
+                "hash": entry.hash,
+                "word_count": word_count,
+            })
+        })
+        .collect();
+
+    let manifest = serde_json::json!({
+        "version": 1,
+        "file_count": items.len(),
+        "files": items,
+    });
+
+    let json = serde_json::to_string_pretty(&manifest)?;
+    std::fs::write(output, json).context("Failed to write manifest.json")?;
+    Ok(())
 }
 
 /// Print build summary to stdout.

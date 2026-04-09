@@ -17,6 +17,7 @@ use super::extractor::{collect_nodes_of_kind, node_text, symbol_id};
 
 /// Return the tree-sitter node kinds that represent call expressions,
 /// and the child field name that holds the callee identifier.
+/// Per-language handling for Swift, Kotlin, Scala, C#, PHP, C++ specifics.
 fn call_info(ext: &str) -> Option<(&'static [&'static str], &'static str)> {
     match ext {
         "py" => Some((&["call"], "function")),
@@ -24,13 +25,23 @@ fn call_info(ext: &str) -> Option<(&'static [&'static str], &'static str)> {
         "rs" => Some((&["call_expression"], "function")),
         "go" => Some((&["call_expression"], "function")),
         "java" => Some((&["method_invocation"], "name")),
-        "c" | "h" | "cpp" => Some((&["call_expression"], "function")),
+        "c" | "h" => Some((&["call_expression"], "function")),
+        // C++: call_expression + qualified identifiers
+        "cpp" => Some((&["call_expression"], "function")),
         "rb" => Some((&["call", "method_call"], "method")),
+        // C#: invocation_expression covers both free and member calls
         "cs" => Some((&["invocation_expression"], "function")),
-        "php" => Some((&["function_call_expression"], "function")),
+        // PHP: function_call + member_call + scoped_call
+        "php" => Some((
+            &["function_call_expression", "member_call_expression", "scoped_call_expression"],
+            "function",
+        )),
+        // Scala: call_expression covers method chains
         "scala" => Some((&["call_expression"], "function")),
+        // Swift: call_expression with callee via "function" field
         "swift" => Some((&["call_expression"], "function")),
-        "kt" | "kts" => Some((&["call_expression"], "function")),
+        // Kotlin: call_expression + navigation_expression for method calls
+        "kt" | "kts" => Some((&["call_expression", "navigation_expression"], "function")),
         _ => None,
     }
 }
@@ -222,23 +233,31 @@ fn resolve_symbol(candidates: &[(String, Option<String>)], caller_file: &str) ->
 }
 
 /// Extract the leaf identifier from a potentially chained expression.
-/// E.g., `self.foo()` → "foo", `module.Class.method()` → "method".
+/// E.g., `self.foo()` → "foo", `module.Class.method()` → "method",
+/// `Namespace::func()` → "func" (C++ qualified), `$obj->method()` → "method" (PHP).
 fn extract_leaf_identifier<'a>(node: tree_sitter::Node<'a>, source: &'a [u8]) -> &'a str {
     // Walk down to rightmost named child if this is an attribute/member access
     let mut current = node;
     loop {
-        // Try field "field" (Python attribute), "name" (method_invocation),
-        // or last named child as fallback
+        // C#/Kotlin/Swift: member_access_expression → "name" field
+        // PHP: member_call_expression → "name" field
+        // C++: qualified_identifier → last child (identifier)
+        // Python: attribute → "field"
+
         if let Some(child) = current.child_by_field_name("field") {
             return node_text(child, source);
         }
         if let Some(child) = current.child_by_field_name("name") {
             return node_text(child, source);
         }
-        // For member_expression / property, try "property"
+        // For member_expression / property access (JS/TS)
         if let Some(child) = current.child_by_field_name("property") {
             return node_text(child, source);
         }
+        // PHP scoped_call_expression: try "scope" then fall through
+        // C++ qualified_identifier: try "name" already handled above
+        // Kotlin navigation_expression: try last named child
+
         // Check if this is already a leaf identifier
         if current.named_child_count() == 0 {
             return node_text(current, source);

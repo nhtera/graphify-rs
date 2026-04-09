@@ -4,6 +4,13 @@ use crate::error::SecurityError;
 use std::path::{Path, PathBuf};
 use url::Url;
 
+/// Cloud metadata hostnames blocked to prevent SSRF to cloud provider metadata APIs.
+fn is_cloud_metadata(host: &str) -> bool {
+    host == "metadata.google.internal"
+        || host == "metadata.google.com"
+        || host == "169.254.169.254" // AWS/GCP/Azure metadata IP
+}
+
 /// Check if a host string matches the 172.16.0.0/12 private range (172.16–172.31).
 fn is_private_172(host: &str) -> bool {
     if let Some(rest) = host.strip_prefix("172.")
@@ -30,7 +37,7 @@ pub fn validate_url(input: &str) -> Result<Url, SecurityError> {
         }
     }
 
-    // Reject localhost and private IPs
+    // Reject localhost, private IPs, and cloud metadata endpoints
     if let Some(host) = parsed.host_str() {
         let lower = host.to_lowercase();
         if lower == "localhost"
@@ -40,9 +47,10 @@ pub fn validate_url(input: &str) -> Result<Url, SecurityError> {
             || lower.starts_with("10.")
             || lower.starts_with("192.168.")
             || is_private_172(host)
+            || is_cloud_metadata(&lower)
         {
             return Err(SecurityError::InvalidUrl(format!(
-                "private/local host '{host}' not allowed"
+                "private/local/metadata host '{host}' not allowed"
             )));
         }
     }
@@ -136,6 +144,21 @@ mod tests {
         let result = sanitize_label("<script>alert('xss')</script>");
         assert!(!result.contains('<'));
         assert!(result.contains("&lt;"));
+    }
+
+    #[test]
+    fn test_reject_cloud_metadata_google_internal() {
+        assert!(validate_url("http://metadata.google.internal/computeMetadata/v1/").is_err());
+    }
+
+    #[test]
+    fn test_reject_cloud_metadata_ip() {
+        assert!(validate_url("http://169.254.169.254/latest/meta-data/").is_err());
+    }
+
+    #[test]
+    fn test_reject_metadata_google_com() {
+        assert!(validate_url("http://metadata.google.com/").is_err());
     }
 
     #[test]

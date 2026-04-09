@@ -25,12 +25,18 @@ pub struct GlobalConfig {
 /// LLM integration configuration.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct LlmConfig {
+    /// LLM provider: "anthropic" (default) or "openai".
+    pub provider: Option<String>,
     /// API key for the LLM provider (fallback: ANTHROPIC_API_KEY env var).
     pub api_key: Option<String>,
-    /// Model identifier (e.g., "claude-sonnet-4-20250514").
+    /// OpenAI API key (fallback: OPENAI_API_KEY env var).
+    pub openai_api_key: Option<String>,
+    /// Model identifier (e.g., "claude-sonnet-4-20250514" or "gpt-4o").
     pub model: Option<String>,
     /// Base URL for the LLM API endpoint.
     pub base_url: Option<String>,
+    /// Base URL for OpenAI API endpoint.
+    pub openai_base_url: Option<String>,
     /// Maximum output tokens per request.
     pub max_tokens: Option<usize>,
     /// Timeout per extraction request in seconds.
@@ -38,23 +44,67 @@ pub struct LlmConfig {
 }
 
 impl LlmConfig {
-    /// Resolve API key: config field > ANTHROPIC_API_KEY env var.
+    /// Resolve the configured provider name: config field > LLM_PROVIDER env > "anthropic".
+    pub fn provider_name(&self) -> &str {
+        if let Some(ref p) = self.provider {
+            return p.as_str();
+        }
+        if let Ok(p) = std::env::var("LLM_PROVIDER") {
+            // Leak to get a &str with 'static-like lifetime for match below.
+            // This is fine — called once during init.
+            return Box::leak(p.into_boxed_str());
+        }
+        "anthropic"
+    }
+
+    /// Resolve API key: config field > ANTHROPIC_API_KEY > ANTHROPIC_AUTH_TOKEN env vars.
     pub fn resolve_api_key(&self) -> Option<String> {
         self.api_key
             .clone()
             .or_else(|| std::env::var("ANTHROPIC_API_KEY").ok())
+            .or_else(|| std::env::var("ANTHROPIC_AUTH_TOKEN").ok())
     }
 
-    /// Model name with default fallback.
+    /// Resolve OpenAI API key: config field > OPENAI_API_KEY env var.
+    pub fn resolve_openai_api_key(&self) -> Option<String> {
+        self.openai_api_key
+            .clone()
+            .or_else(|| std::env::var("OPENAI_API_KEY").ok())
+    }
+
+    /// Model name: config > ANTHROPIC_DEFAULT_SONNET_MODEL env > default.
     pub fn model_name(&self) -> &str {
-        self.model.as_deref().unwrap_or("claude-sonnet-4-20250514")
+        if let Some(ref m) = self.model {
+            return m.as_str();
+        }
+        if let Ok(m) = std::env::var("ANTHROPIC_DEFAULT_SONNET_MODEL") {
+            return Box::leak(m.into_boxed_str());
+        }
+        "claude-sonnet-4-20250514"
     }
 
-    /// Base URL with default fallback.
+    /// Base URL with default fallback. Config > ANTHROPIC_BASE_URL env > default.
     pub fn api_base_url(&self) -> &str {
-        self.base_url
-            .as_deref()
-            .unwrap_or("https://api.anthropic.com")
+        if let Some(ref url) = self.base_url {
+            return url.as_str();
+        }
+        if let Ok(url) = std::env::var("ANTHROPIC_BASE_URL") {
+            return Box::leak(url.into_boxed_str());
+        }
+        "https://api.anthropic.com"
+    }
+
+    /// OpenAI base URL: config > OPENAI_BASE_URL env > default.
+    pub fn openai_base_url(&self) -> &str {
+        if let Some(ref url) = self.openai_base_url {
+            return url.as_str();
+        }
+        if let Ok(url) = std::env::var("OPENAI_BASE_URL") {
+            // Strip trailing "/v1" if present — we add it in the client.
+            let trimmed = url.trim_end_matches("/v1").to_string();
+            return Box::leak(trimmed.into_boxed_str());
+        }
+        "https://api.openai.com"
     }
 
     /// Max output tokens with default.

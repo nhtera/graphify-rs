@@ -6,7 +6,6 @@
 use crate::commands::build::FileEntry;
 use crate::graph::{KnowledgeGraph, NodeKind};
 use crate::ingest;
-use crate::llm::client::AnthropicClient;
 use crate::llm::token_tracker::TokenTracker;
 use crate::llm::{ExtractionMode, LlmClient};
 use indicatif::{ProgressBar, ProgressStyle};
@@ -28,7 +27,7 @@ pub(crate) async fn run_llm_extraction(
     entries: &[&FileEntry],
     root: &Path,
     mode: ExtractionMode,
-    client: &AnthropicClient,
+    client: &dyn LlmClient,
 ) -> LlmExtractionStats {
     let token_tracker = Arc::new(TokenTracker::new());
     let mut nodes_added = 0usize;

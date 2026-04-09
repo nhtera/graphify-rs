@@ -25,11 +25,16 @@ pub struct SurprisingEdge {
 /// 1. Confidence (20%) — lower confidence → more surprising
 /// 2. Type crossing (15%) — different NodeKind → surprising
 /// 3. Community crossing (15%) — different community → surprising
-/// 4. Hub jump (10%) — peripheral→hub degree jump
+/// 4. Hub jump (10%) — peripheral→hub degree jump (extra weight if src is peripheral)
 /// 5. Cross-directory (15%) — different source directories → surprising
 /// 6. Semantic boost (10%) — SemanticallySimilarTo edges get extra surprise
 /// 7. Confidence tier (10%) — AMBIGUOUS > INFERRED > EXTRACTED
 /// 8. Inverse weight (5%) — lower edge weight → more surprising
+///
+/// Post-processing multipliers (matching Python):
+/// - Cross-file bonus: 1.15x when source files differ
+/// - Cross-type bonus: 1.10x when node kinds differ
+/// - Semantic similarity multiplier: 1.2x for SemanticallySimilarTo edges
 pub fn find_surprising(graph: &KnowledgeGraph, top_n: usize) -> Vec<SurprisingEdge> {
     // Pre-compute degree map for hub detection.
     let mut degree: HashMap<&str, usize> = HashMap::new();
@@ -131,7 +136,7 @@ pub fn find_surprising(graph: &KnowledgeGraph, top_n: usize) -> Vec<SurprisingEd
         let weight_surprise = 1.0 - edge.weight.clamp(0.0, 1.0);
 
         // 8-factor composite.
-        let surprise = confidence_factor * 0.20
+        let mut surprise = confidence_factor * 0.20
             + type_crossing * 0.15
             + community_crossing * 0.15
             + hub_jump * 0.10
@@ -139,6 +144,26 @@ pub fn find_surprising(graph: &KnowledgeGraph, top_n: usize) -> Vec<SurprisingEd
             + semantic_boost * 0.10
             + confidence_tier * 0.10
             + weight_surprise * 0.05;
+
+        // Post-processing multipliers (matching Python's richer scoring):
+        // Cross-file bonus: edges spanning different source files are more surprising.
+        let cross_file = match (src_node, tgt_node) {
+            (Some(s), Some(t)) => s.source_file != t.source_file,
+            _ => false,
+        };
+        if cross_file {
+            surprise *= 1.15;
+        }
+
+        // Cross-type bonus: edges between different node kinds.
+        if type_crossing > 0.0 {
+            surprise *= 1.10;
+        }
+
+        // Semantic similarity multiplier: SemanticallySimilarTo is inherently surprising.
+        if edge.kind == EdgeKind::SemanticallySimilarTo {
+            surprise *= 1.20;
+        }
 
         candidates.push(SurprisingEdge {
             from: src.to_string(),

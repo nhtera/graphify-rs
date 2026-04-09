@@ -9,6 +9,7 @@ mod watch_handler;
 
 use crate::graph::KnowledgeGraph;
 use crate::llm::client::AnthropicClient;
+use crate::llm::openai::OpenAiClient;
 use crate::config::GlobalConfig;
 use crate::parser::ParserRegistry;
 use notify_debouncer_mini::notify::RecursiveMode;
@@ -47,7 +48,14 @@ pub async fn run(args: WatchArgs) -> anyhow::Result<()> {
 
     // Load config and construct LLM client if API key available.
     let config = GlobalConfig::load()?;
-    let llm_client = AnthropicClient::from_config(&config.llm).ok();
+    let llm_client: Option<Box<dyn crate::llm::LlmClient>> = match config.llm.provider_name() {
+        "openai" | "gpt" => OpenAiClient::from_config(&config.llm)
+            .ok()
+            .map(|c| Box::new(c) as Box<dyn crate::llm::LlmClient>),
+        _ => AnthropicClient::from_config(&config.llm)
+            .ok()
+            .map(|c| Box::new(c) as Box<dyn crate::llm::LlmClient>),
+    };
 
     // Load existing graph or create new.
     let graph_json = output_path.join("graph.json");
@@ -97,7 +105,7 @@ pub async fn run(args: WatchArgs) -> anyhow::Result<()> {
                     &mut registry,
                     &watch_path,
                     &graph_json,
-                    llm_client.as_ref().map(|c| c as &dyn crate::llm::LlmClient),
+                    llm_client.as_ref().map(|c| c.as_ref() as &dyn crate::llm::LlmClient),
                 )
                 .await;
             }
