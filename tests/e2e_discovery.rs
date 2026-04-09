@@ -246,6 +246,74 @@ fn test_discover_graphifyignore() {
 }
 
 #[test]
+fn test_discover_skips_sensitive_envrc() {
+    let dir = TempDir::new().unwrap();
+    let project = dir.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".envrc"), "export KEY=val").unwrap();
+    fs::write(project.join(".env.staging"), "DB=x").unwrap();
+    fs::write(project.join("main.rs"), "fn main(){}").unwrap();
+    let results = discover_files(&project).unwrap();
+    assert_eq!(results.len(), 1, "only main.rs should be discovered");
+    assert!(results[0].0.ends_with("main.rs"));
+}
+
+#[test]
+fn test_discover_skips_sensitive_ssh_keys() {
+    let dir = TempDir::new().unwrap();
+    let project = dir.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join("id_dsa"), "key").unwrap();
+    fs::write(project.join("id_ecdsa"), "key").unwrap();
+    fs::write(project.join("id_ed25519.pub"), "pubkey").unwrap();
+    fs::write(project.join("main.rs"), "fn main(){}").unwrap();
+    let results = discover_files(&project).unwrap();
+    assert_eq!(results.len(), 1);
+    assert!(results[0].0.ends_with("main.rs"));
+}
+
+#[test]
+fn test_discover_skips_auth_dotfiles() {
+    let dir = TempDir::new().unwrap();
+    let project = dir.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join(".pgpass"), "host:port:db:user:pass").unwrap();
+    fs::write(project.join(".htpasswd"), "user:hash").unwrap();
+    fs::write(project.join("main.rs"), "fn main(){}").unwrap();
+    let results = discover_files(&project).unwrap();
+    assert_eq!(results.len(), 1);
+    assert!(results[0].0.ends_with("main.rs"));
+}
+
+#[test]
+fn test_discover_skips_cloud_credentials() {
+    let dir = TempDir::new().unwrap();
+    let project = dir.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join("aws_credentials"), "key=val").unwrap();
+    fs::write(project.join("service_account.json"), "{}").unwrap();
+    fs::write(project.join("main.rs"), "fn main(){}").unwrap();
+    let results = discover_files(&project).unwrap();
+    assert_eq!(results.len(), 1);
+    assert!(results[0].0.ends_with("main.rs"));
+}
+
+// --- Paper detection ---
+
+#[test]
+fn test_paper_detection_api() {
+    use graphify_rs::commands::build_discovery::{detect_paper_signals, is_paper};
+
+    let academic = "We propose a novel approach. This arxiv preprint reviews the literature. \
+        doi: 10.1234/test. See [1] for the abstract.";
+    assert!(detect_paper_signals(academic) >= 3);
+    assert!(is_paper(academic));
+
+    let code = "fn main() { println!(\"hello\"); }";
+    assert!(!is_paper(code));
+}
+
+#[test]
 fn test_discover_symlinks_not_followed() {
     let dir = TempDir::new().unwrap();
     let project = dir.path().join("project");

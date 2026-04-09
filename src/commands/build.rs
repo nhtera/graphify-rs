@@ -199,10 +199,25 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
             .replace(['/', '\\', '.'], "_")
             .to_lowercase();
 
+        // Detect academic papers in text-based documents.
+        let kind = if entry.kind == crate::graph::NodeKind::Document {
+            if let Ok(content) = std::fs::read_to_string(&entry.path) {
+                if crate::commands::build_discovery::is_paper(&content) {
+                    crate::graph::NodeKind::Paper
+                } else {
+                    entry.kind.clone()
+                }
+            } else {
+                entry.kind.clone()
+            }
+        } else {
+            entry.kind.clone()
+        };
+
         let node = Node {
             id,
             label: relative.to_string_lossy().to_string(),
-            kind: entry.kind.clone(),
+            kind,
             source_file: Some(relative.to_string_lossy().to_string()),
             source_location: None,
             community: None,

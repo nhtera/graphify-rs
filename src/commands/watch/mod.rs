@@ -8,6 +8,8 @@ mod watch_events;
 mod watch_handler;
 
 use crate::graph::KnowledgeGraph;
+use crate::llm::client::AnthropicClient;
+use crate::config::GlobalConfig;
 use crate::parser::ParserRegistry;
 use notify_debouncer_mini::notify::RecursiveMode;
 use notify_debouncer_mini::new_debouncer;
@@ -27,7 +29,7 @@ pub struct WatchArgs {
     pub output: PathBuf,
 
     /// Debounce interval in milliseconds
-    #[arg(long, default_value = "500")]
+    #[arg(long, default_value = "3000")]
     pub debounce_ms: u64,
 }
 
@@ -42,6 +44,10 @@ pub async fn run(args: WatchArgs) -> anyhow::Result<()> {
     let watch_path = args.path.canonicalize().unwrap_or_else(|_| args.path.clone());
     std::fs::create_dir_all(&args.output)?;
     let output_path = args.output.canonicalize().unwrap_or_else(|_| args.output.clone());
+
+    // Load config and construct LLM client if API key available.
+    let config = GlobalConfig::load()?;
+    let llm_client = AnthropicClient::from_config(&config.llm).ok();
 
     // Load existing graph or create new.
     let graph_json = output_path.join("graph.json");
@@ -91,7 +97,9 @@ pub async fn run(args: WatchArgs) -> anyhow::Result<()> {
                     &mut registry,
                     &watch_path,
                     &graph_json,
-                );
+                    llm_client.as_ref().map(|c| c as &dyn crate::llm::LlmClient),
+                )
+                .await;
             }
             Ok(Err(err)) => {
                 tracing::error!("Watch error: {err}");

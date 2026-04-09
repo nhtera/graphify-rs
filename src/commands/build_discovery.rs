@@ -1,10 +1,56 @@
-//! File discovery, classification, and sensitive file filtering for the build pipeline.
+//! File discovery, classification, sensitive file filtering, and paper detection
+//! for the build pipeline.
 
 use crate::graph::NodeKind;
 use anyhow::Context;
 use glob::Pattern;
+use regex::Regex;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use walkdir::WalkDir;
+
+/// Compiled regex patterns for sensitive file detection (case-insensitive).
+static SENSITIVE_PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    [
+        // Pattern 1: .env files
+        r"(?i)^\.env(rc|\..+)?$",
+        // Pattern 2: Key/cert extensions
+        r"(?i)\.(pem|key|p12|pfx|cert|crt|der|p8|jks)$",
+        // Pattern 3: Credential keywords
+        r"(?i)(credential|secret|passwd|password|token|private_key)",
+        // Pattern 4: SSH keys
+        r"^id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$",
+        // Pattern 5: Auth dotfiles
+        r"^\.?(netrc|pgpass|htpasswd)$",
+        // Pattern 6: Cloud credentials
+        r"(?i)(aws_credentials|gcloud_credentials|service[\._]account)",
+    ]
+    .iter()
+    .map(|p| Regex::new(p).expect("valid regex"))
+    .collect()
+});
+
+/// Compiled regex patterns for academic paper signal detection (case-insensitive).
+static PAPER_SIGNALS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+    [
+        r"(?i)\barxiv\b",
+        r"(?i)\bdoi\s*:",
+        r"(?i)\babstract\b",
+        r"(?i)\bproceedings\b",
+        r"(?i)\bjournal\b",
+        r"(?i)\bpreprint\b",
+        r"\\cite\{",
+        r"\[\d{1,3}\]",           // numbered citations [1], [23]
+        r"(?i)eq\.\s*\d+",       // equation refs eq. 1
+        r"(?i)equation\s+\d+",
+        r"\d{4}\.\d{4,5}",       // arXiv ID pattern
+        r"(?i)\bwe propose\b",
+        r"(?i)\bliterature\b",
+    ]
+    .iter()
+    .map(|p| Regex::new(p).expect("valid regex"))
+    .collect()
+});
 
 /// Directories to always skip during traversal.
 const SKIP_DIRS: &[&str] = &[
@@ -133,31 +179,21 @@ pub fn classify_file(path: &Path) -> Option<NodeKind> {
 }
 
 /// Check if a file is sensitive and should be skipped.
+/// Uses 6 compiled regex patterns matching Python's sensitive filtering.
 fn is_sensitive(path: &Path) -> bool {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    SENSITIVE_PATTERNS.iter().any(|pat| pat.is_match(name))
+}
 
-    // Exact matches
-    if matches!(
-        name,
-        ".env"
-            | ".env.local"
-            | ".env.production"
-            | "id_rsa"
-            | "id_ed25519"
-            | ".netrc"
-            | "credentials.json"
-    ) {
-        return true;
-    }
+/// Count academic paper signals in the first 3000 characters of content.
+pub fn detect_paper_signals(content: &str) -> usize {
+    let sample = content.get(..3000).unwrap_or(content);
+    PAPER_SIGNALS.iter().filter(|pat| pat.is_match(sample)).count()
+}
 
-    // Extension matches
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-    if matches!(ext, "pem" | "key" | "p12" | "pfx" | "jks") {
-        return true;
-    }
-
-    // Pattern matches
-    name.contains("secret") || name.contains("credential")
+/// Returns true if content has ≥3 academic paper signals.
+pub fn is_paper(content: &str) -> bool {
+    detect_paper_signals(content) >= 3
 }
 
 #[cfg(test)]
@@ -185,14 +221,62 @@ mod tests {
     #[test]
     fn test_sensitive_env_file() {
         assert!(is_sensitive(Path::new(".env")));
+        assert!(is_sensitive(Path::new(".envrc")));
+        assert!(is_sensitive(Path::new(".env.local")));
+        assert!(is_sensitive(Path::new(".env.production")));
+        assert!(is_sensitive(Path::new(".env.staging")));
         assert!(is_sensitive(Path::new("id_rsa")));
+        assert!(is_sensitive(Path::new("id_rsa.pub")));
+        assert!(is_sensitive(Path::new("id_dsa")));
+        assert!(is_sensitive(Path::new("id_ecdsa")));
+        assert!(is_sensitive(Path::new("id_ed25519")));
         assert!(is_sensitive(Path::new("server.pem")));
+        assert!(is_sensitive(Path::new("cert.crt")));
+        assert!(is_sensitive(Path::new("key.der")));
+        assert!(is_sensitive(Path::new("store.p8")));
         assert!(is_sensitive(Path::new("my-secret-config.toml")));
+        assert!(is_sensitive(Path::new("my-password.txt")));
+        assert!(is_sensitive(Path::new("private_key.json")));
+        assert!(is_sensitive(Path::new(".netrc")));
+        assert!(is_sensitive(Path::new(".pgpass")));
+        assert!(is_sensitive(Path::new(".htpasswd")));
+        assert!(is_sensitive(Path::new("pgpass")));
+        assert!(is_sensitive(Path::new("htpasswd")));
+        assert!(is_sensitive(Path::new("aws_credentials")));
+        assert!(is_sensitive(Path::new("gcloud_credentials.json")));
+        assert!(is_sensitive(Path::new("service_account.json")));
+        assert!(is_sensitive(Path::new("service.account.key")));
     }
 
     #[test]
     fn test_not_sensitive() {
         assert!(!is_sensitive(Path::new("main.rs")));
         assert!(!is_sensitive(Path::new("README.md")));
+        assert!(!is_sensitive(Path::new("config.toml")));
+        assert!(!is_sensitive(Path::new("Cargo.lock")));
+    }
+
+    #[test]
+    fn test_paper_detection_academic_text() {
+        let academic = "This is an arxiv preprint. doi: 10.1234/test \
+            We review the literature and propose a new method. \
+            See equation 1 and [1] for details.";
+        assert!(is_paper(academic), "academic text should be detected as paper");
+        assert!(detect_paper_signals(academic) >= 3);
+    }
+
+    #[test]
+    fn test_paper_detection_code_file() {
+        let code = "fn main() {\n    println!(\"hello world\");\n}\n\
+            // This is a normal code file with abstract method\n";
+        // Should have at most 1 signal ("abstract")
+        assert!(!is_paper(code), "code file should not be detected as paper");
+    }
+
+    #[test]
+    fn test_paper_detection_threshold() {
+        // Exactly 2 signals — below threshold
+        let borderline = "This mentions arxiv and has a doi: reference.";
+        assert!(!is_paper(borderline), "2 signals should not trigger paper detection");
     }
 }
