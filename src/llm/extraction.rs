@@ -4,7 +4,7 @@
 //! partial results rather than failing the entire extraction.
 
 use crate::graph::{Confidence, Edge, EdgeKind, Node, NodeKind};
-use crate::llm::ExtractionResult;
+use crate::llm::{ExtractionResult, Hyperedge};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
 
@@ -15,6 +15,8 @@ struct LlmResponse {
     entities: Vec<RawEntity>,
     #[serde(default)]
     relationships: Vec<RawRelationship>,
+    #[serde(default)]
+    hyperedges: Vec<RawHyperedge>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -40,6 +42,15 @@ struct RawRelationship {
 
 fn default_confidence() -> f64 {
     0.7
+}
+
+#[derive(Debug, Deserialize)]
+struct RawHyperedge {
+    id: String,
+    label: String,
+    nodes: Vec<String>,
+    #[serde(default = "default_confidence")]
+    confidence: f64,
 }
 
 /// Parse the LLM's JSON text response into an ExtractionResult.
@@ -128,6 +139,7 @@ pub fn parse_response(json_text: &str, source_file: &str) -> ExtractionResult {
     ExtractionResult {
         nodes,
         edges,
+        hyperedges: convert_hyperedges(&response.hyperedges, &entity_ids),
         ..Default::default()
     }
 }
@@ -194,6 +206,40 @@ fn strip_code_fences(text: &str) -> String {
         }
     }
     text.to_string()
+}
+
+/// Convert raw hyperedges from LLM response, filtering to valid entity IDs.
+/// Hyperedges with fewer than 2 valid node references are dropped.
+fn convert_hyperedges(raw: &[RawHyperedge], entity_ids: &HashSet<String>) -> Vec<Hyperedge> {
+    raw.iter()
+        .filter_map(|he| {
+            let id = sanitize_id(&he.id);
+            if id.is_empty() || he.nodes.is_empty() {
+                return None;
+            }
+
+            let node_ids: Vec<String> = he
+                .nodes
+                .iter()
+                .map(|n| sanitize_id(n))
+                .filter(|n| entity_ids.contains(n))
+                .collect();
+
+            // Need at least 2 valid nodes for a meaningful hyperedge.
+            if node_ids.len() < 2 {
+                return None;
+            }
+
+            let score = he.confidence.clamp(0.0, 1.0);
+            Some(Hyperedge {
+                id,
+                label: he.label.clone(),
+                node_ids,
+                confidence: score_to_confidence(score),
+                confidence_score: score,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -267,5 +313,38 @@ mod tests {
         let result = parse_response(json, "test.md");
         assert_eq!(result.nodes.len(), 1);
         assert_eq!(result.edges.len(), 0);
+    }
+
+    #[test]
+    fn test_parse_hyperedges() {
+        let json = r#"{
+            "entities": [
+                {"id": "auth", "label": "Auth Module"},
+                {"id": "jwt", "label": "JWT Library"},
+                {"id": "session", "label": "Session Store"}
+            ],
+            "relationships": [],
+            "hyperedges": [
+                {"id": "auth_stack", "label": "Authentication Stack",
+                 "nodes": ["auth", "jwt", "session"], "confidence": 0.85}
+            ]
+        }"#;
+        let result = parse_response(json, "design.md");
+        assert_eq!(result.hyperedges.len(), 1);
+        assert_eq!(result.hyperedges[0].node_ids.len(), 3);
+        assert_eq!(result.hyperedges[0].confidence, Confidence::Inferred);
+    }
+
+    #[test]
+    fn test_hyperedge_filters_unknown_entities() {
+        let json = r#"{
+            "entities": [{"id": "a", "label": "A"}],
+            "hyperedges": [
+                {"id": "he1", "label": "Group", "nodes": ["a", "nonexistent"], "confidence": 0.7}
+            ]
+        }"#;
+        let result = parse_response(json, "test.md");
+        // Only 1 valid node ("a"), needs 2+ → filtered out.
+        assert_eq!(result.hyperedges.len(), 0);
     }
 }

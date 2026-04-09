@@ -126,7 +126,7 @@ fn write_god_nodes(
                 .community
                 .map(|c| format!(" (community {c})"))
                 .unwrap_or_default();
-            writeln!(w, "- **{}** — {} edges{}", gn.label, gn.degree, comm)?;
+            writeln!(w, "- **{}** — {} edges, score {:.2}{}", gn.label, gn.degree, gn.score, comm)?;
         }
         writeln!(w)?;
     }

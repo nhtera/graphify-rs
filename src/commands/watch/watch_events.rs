@@ -20,7 +20,7 @@ pub(super) fn is_non_code_file(path: &Path) -> bool {
 }
 
 /// Classifies a file change event.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum ChangeKind {
     /// File exists (new or modified — caller disambiguates via graph lookup).
     Upsert,

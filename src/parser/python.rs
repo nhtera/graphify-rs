@@ -1,8 +1,8 @@
-//! Python AST extractor — def, class, import, from...import.
+//! Python AST extractor — def, class, import, from...import, docstrings.
 
 use super::extractor::{collect_nodes_of_kind, get_name, has_ancestor_of_kind, node_text, symbol_id};
 use super::{make_extracted_edge, make_symbol_node, ParseResult};
-use crate::graph::EdgeKind;
+use crate::graph::{Edge, EdgeKind, Node, NodeKind, Confidence};
 use tree_sitter::Node as TsNode;
 
 /// Extract symbols and relationships from a Python source file AST.
@@ -12,6 +12,7 @@ pub fn extract(root: TsNode, source: &[u8], file_id: &str) -> ParseResult {
     extract_functions(&mut result, root, source, file_id);
     extract_classes(&mut result, root, source, file_id);
     extract_imports(&mut result, root, source, file_id);
+    extract_docstrings(&mut result, root, source, file_id);
 
     result
 }
@@ -122,6 +123,104 @@ fn extract_imports(result: &mut ParseResult, root: TsNode, source: &[u8], file_i
     }
 }
 
+/// Extract docstrings from function and class definitions.
+/// Python docstrings are the first `expression_statement > string` in a body block.
+fn extract_docstrings(result: &mut ParseResult, root: TsNode, source: &[u8], file_id: &str) {
+    let defs = collect_nodes_of_kind(root, &["function_definition", "class_definition"]);
+
+    for def in defs {
+        let Some(name) = get_name(def, source) else {
+            continue;
+        };
+
+        // Find body block
+        let Some(body) = def.child_by_field_name("body") else {
+            continue;
+        };
+
+        // First named child should be expression_statement containing a string
+        let Some(first_stmt) = body.named_child(0) else {
+            continue;
+        };
+        if first_stmt.kind() != "expression_statement" {
+            continue;
+        }
+
+        let Some(string_node) = first_stmt.named_child(0) else {
+            continue;
+        };
+        if string_node.kind() != "string" {
+            continue;
+        }
+
+        let docstring = node_text(string_node, source);
+        // Strip quotes and whitespace
+        let content = docstring
+            .trim_start_matches("\"\"\"")
+            .trim_start_matches("'''")
+            .trim_end_matches("\"\"\"")
+            .trim_end_matches("'''")
+            .trim_start_matches('"')
+            .trim_start_matches('\'')
+            .trim_end_matches('"')
+            .trim_end_matches('\'')
+            .trim();
+
+        // Skip trivially short docstrings
+        if content.len() < 20 {
+            continue;
+        }
+
+        let parent_symbol_id = if has_ancestor_of_kind(def, &["class_definition"]) {
+            // Method inside a class — find class name
+            let mut parent = def.parent();
+            let mut class_name = "";
+            while let Some(p) = parent {
+                if p.kind() == "class_definition" {
+                    if let Some(cn) = get_name(p, source) {
+                        class_name = cn;
+                    }
+                    break;
+                }
+                parent = p.parent();
+            }
+            if class_name.is_empty() {
+                symbol_id(file_id, name)
+            } else {
+                symbol_id(file_id, &format!("{class_name}_{name}"))
+            }
+        } else {
+            symbol_id(file_id, name)
+        };
+
+        let doc_id = symbol_id(file_id, &format!("{name}_docstring"));
+        let line = string_node.start_position().row + 1;
+
+        result.nodes.push(Node {
+            id: doc_id.clone(),
+            label: content.to_string(),
+            kind: NodeKind::Rationale,
+            source_file: Some(file_id.to_string()),
+            source_location: Some(format!("L{line}")),
+            community: None,
+            metadata: std::collections::HashMap::new(),
+        });
+
+        result.edges.push((
+            doc_id,
+            parent_symbol_id,
+            Edge {
+                kind: EdgeKind::RationaleFor,
+                confidence: Confidence::Extracted,
+                confidence_score: 1.0,
+                weight: 1.0,
+                source_file: Some(file_id.to_string()),
+                source_location: Some(format!("L{line}")),
+            },
+        ));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -162,5 +261,37 @@ mod tests {
             .filter(|(_, _, e)| e.kind == EdgeKind::Imports || e.kind == EdgeKind::ImportsFrom)
             .collect();
         assert!(import_edges.len() >= 2);
+    }
+
+    #[test]
+    fn test_extract_docstring() {
+        let result = parse_python(
+            "def parse(data):\n    \"\"\"Parse incoming data and validate the schema thoroughly.\"\"\"\n    pass",
+        );
+        let rationale_nodes: Vec<_> = result
+            .nodes
+            .iter()
+            .filter(|n| n.kind == NodeKind::Rationale)
+            .collect();
+        assert_eq!(rationale_nodes.len(), 1);
+        assert!(rationale_nodes[0].label.contains("Parse incoming data"));
+
+        let rationale_edges: Vec<_> = result
+            .edges
+            .iter()
+            .filter(|(_, _, e)| e.kind == EdgeKind::RationaleFor)
+            .collect();
+        assert_eq!(rationale_edges.len(), 1);
+    }
+
+    #[test]
+    fn test_extract_short_docstring_skipped() {
+        let result = parse_python("def foo():\n    \"\"\"Short.\"\"\"\n    pass");
+        let rationale_nodes: Vec<_> = result
+            .nodes
+            .iter()
+            .filter(|n| n.kind == NodeKind::Rationale)
+            .collect();
+        assert_eq!(rationale_nodes.len(), 0, "Docstrings < 20 chars should be skipped");
     }
 }

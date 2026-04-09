@@ -21,6 +21,8 @@ pub struct KnowledgeGraph {
     graph: StableGraph<Node, Edge, Directed>,
     /// Map from node ID string to petgraph NodeIndex for fast lookup.
     node_index: HashMap<String, NodeIndex>,
+    /// Hyperedges (multi-node group relationships from LLM).
+    hyperedges: Vec<crate::llm::Hyperedge>,
 }
 
 impl KnowledgeGraph {
@@ -29,6 +31,7 @@ impl KnowledgeGraph {
         Self {
             graph: StableGraph::new(),
             node_index: HashMap::new(),
+            hyperedges: Vec::new(),
         }
     }
 
@@ -150,6 +153,8 @@ impl KnowledgeGraph {
             directed: bool,
             nodes: Vec<&'a Node>,
             edges: Vec<EdgeJson<'a>>,
+            #[serde(skip_serializing_if = "Vec::is_empty")]
+            hyperedges: &'a Vec<crate::llm::Hyperedge>,
         }
 
         #[derive(serde::Serialize)]
@@ -180,6 +185,7 @@ impl KnowledgeGraph {
             directed: true,
             nodes,
             edges,
+            hyperedges: &self.hyperedges,
         };
 
         let file = std::fs::File::create(path)?;
@@ -198,6 +204,8 @@ impl KnowledgeGraph {
             directed: bool,
             nodes: Vec<Node>,
             edges: Vec<EdgeJson>,
+            #[serde(default)]
+            hyperedges: Vec<crate::llm::Hyperedge>,
         }
 
         #[derive(Deserialize)]
@@ -222,6 +230,9 @@ impl KnowledgeGraph {
         for edge_json in data.edges {
             kg.add_edge(&edge_json.source, &edge_json.target, edge_json.edge);
         }
+
+        // Reconstruct hyperedges
+        kg.hyperedges = data.hyperedges;
 
         Ok(kg)
     }
@@ -263,6 +274,16 @@ impl KnowledgeGraph {
     /// Get NodeIndex for a string ID.
     pub fn get_node_index(&self, id: &str) -> Option<NodeIndex> {
         self.node_index.get(id).copied()
+    }
+
+    /// Add a hyperedge (multi-node group relationship).
+    pub fn add_hyperedge(&mut self, he: crate::llm::Hyperedge) {
+        self.hyperedges.push(he);
+    }
+
+    /// Get all hyperedges.
+    pub fn hyperedges(&self) -> &[crate::llm::Hyperedge] {
+        &self.hyperedges
     }
 
     /// Get all edges as (source_id, target_id, edge_weight) triples.

@@ -1,9 +1,12 @@
 //! Watch change handler — update graph, re-cluster, save on file changes.
-//! Code changes trigger full rebuild; non-code changes write a `needs_update` flag.
+//! Code changes trigger full rebuild; non-code changes attempt LLM re-extraction
+//! if an API key is available, otherwise write a `needs_update` flag.
 
 use crate::cluster;
 use crate::commands::build_discovery::classify_file;
+use crate::commands::build_llm_extraction;
 use crate::graph::{KnowledgeGraph, Node};
+use crate::llm::{ExtractionMode, LlmClient};
 use crate::parser::ParserRegistry;
 use super::watch_events::{ChangeKind, is_code_file, is_non_code_file};
 use std::path::Path;
@@ -15,13 +18,14 @@ use crate::commands::watch::watch_println;
 const NEEDS_UPDATE_FLAG: &str = "needs_update";
 
 /// Handle detected file changes: code changes trigger full rebuild,
-/// non-code-only changes write `needs_update` flag + notification.
-pub(super) fn handle_changes(
+/// non-code changes attempt LLM re-extraction or write `needs_update` flag.
+pub(super) async fn handle_changes(
     changes: &[(std::path::PathBuf, ChangeKind)],
     graph: &mut KnowledgeGraph,
     registry: &mut ParserRegistry,
     root: &Path,
     graph_json: &Path,
+    llm_client: Option<&dyn LlmClient>,
 ) {
     let start = Instant::now();
     let mut has_code = false;
@@ -110,18 +114,61 @@ pub(super) fn handle_changes(
         ));
     }
 
-    if has_non_code && !has_code {
-        // Non-code-only changes: write needs_update flag, skip rebuild.
-        let flag_path = graph_json.parent().unwrap_or(Path::new(".")).join(NEEDS_UPDATE_FLAG);
-        if let Err(e) = std::fs::write(&flag_path, "1") {
-            tracing::error!("Failed to write needs_update flag: {e}");
+    if has_non_code {
+        if let Some(client) = llm_client {
+            // Auto-extract non-code files via LLM.
+            let non_code_paths: Vec<(&Path, String)> = changes
+                .iter()
+                .filter(|(p, k)| *k == ChangeKind::Upsert && is_non_code_file(p))
+                .map(|(p, _)| (p.as_path(), file_id_from_path(p, root)))
+                .collect();
+
+            for (path, file_id) in non_code_paths {
+                let content = match build_llm_extraction::extract_file_text(path) {
+                    Ok(c) if !c.is_empty() => c,
+                    Ok(_) => continue,
+                    Err(_) => continue,
+                };
+
+                match client
+                    .extract_text(&content, &file_id, ExtractionMode::Normal)
+                    .await
+                {
+                    Ok(result) => {
+                        for n in result.nodes {
+                            graph.add_node(n);
+                        }
+                        for (from, to, edge) in result.edges {
+                            graph.add_edge(&from, &to, edge);
+                        }
+                        for he in result.hyperedges {
+                            graph.add_hyperedge(he);
+                        }
+                        watch_println(&format!("LLM extracted: {}", path.display()));
+                    }
+                    Err(e) => {
+                        tracing::warn!("LLM extraction failed for {}: {e}", path.display());
+                    }
+                }
+            }
+
+            // Save after LLM extraction.
+            if let Err(e) = graph.save_to_json(graph_json) {
+                tracing::error!("Failed to save graph: {e}");
+            }
+        } else {
+            // No LLM client: fall back to flag file.
+            let flag_path = graph_json
+                .parent()
+                .unwrap_or(Path::new("."))
+                .join(NEEDS_UPDATE_FLAG);
+            if let Err(e) = std::fs::write(&flag_path, "1") {
+                tracing::error!("Failed to write needs_update flag: {e}");
+            }
+            watch_println(
+                "Non-code change detected. Run `build --update` (no LLM key configured).",
+            );
         }
-        watch_println("Non-code change detected. Run `build --update` for full re-extraction.");
-    } else if has_non_code && has_code {
-        // Mixed batch: rebuilt for code, but flag non-code too.
-        let flag_path = graph_json.parent().unwrap_or(Path::new(".")).join(NEEDS_UPDATE_FLAG);
-        let _ = std::fs::write(&flag_path, "1");
-        watch_println("Non-code change detected. Run `build --update` for full re-extraction.");
     }
 }
 

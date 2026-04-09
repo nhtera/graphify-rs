@@ -1,7 +1,11 @@
-//! Surprising connection detection — composite scoring across multiple dimensions.
+//! Surprising connection detection — composite scoring across 8 dimensions.
+//!
+//! Matches Python's 8-factor scoring: confidence, type crossing, community crossing,
+//! hub jump, cross-directory, semantic boost, confidence tier, inverse weight.
 
 use crate::graph::{Confidence, EdgeKind, KnowledgeGraph};
 use std::collections::HashMap;
+use std::path::Path;
 
 /// A surprising or unexpected edge in the graph.
 pub struct SurprisingEdge {
@@ -15,13 +19,17 @@ pub struct SurprisingEdge {
     pub surprise: f64,
 }
 
-/// Find top `top_n` surprising connections using composite scoring.
+/// Find top `top_n` surprising connections using 8-factor composite scoring.
 ///
-/// Composite score factors:
-/// - confidence: lower confidence → more surprising
-/// - file-type crossing: different NodeKind → more surprising
-/// - community crossing: different community → more surprising
-/// - peripheral→hub jump: low-degree node connected to high-degree node → more surprising
+/// Factors and weights:
+/// 1. Confidence (20%) — lower confidence → more surprising
+/// 2. Type crossing (15%) — different NodeKind → surprising
+/// 3. Community crossing (15%) — different community → surprising
+/// 4. Hub jump (10%) — peripheral→hub degree jump
+/// 5. Cross-directory (15%) — different source directories → surprising
+/// 6. Semantic boost (10%) — SemanticallySimilarTo edges get extra surprise
+/// 7. Confidence tier (10%) — AMBIGUOUS > INFERRED > EXTRACTED
+/// 8. Inverse weight (5%) — lower edge weight → more surprising
 pub fn find_surprising(graph: &KnowledgeGraph, top_n: usize) -> Vec<SurprisingEdge> {
     // Pre-compute degree map for hub detection.
     let mut degree: HashMap<&str, usize> = HashMap::new();
@@ -76,24 +84,61 @@ pub fn find_surprising(graph: &KnowledgeGraph, top_n: usize) -> Vec<SurprisingEd
             } else {
                 (tgt_deg, src_deg)
             };
-            // Peripheral = low degree, hub = high degree.
-            // Score high when low-degree connects to high-degree.
             let ratio = (hi - lo) / max_degree;
-            // Only count if the low end is truly peripheral (bottom 25%).
             if lo / max_degree < 0.25 {
                 ratio
             } else {
-                ratio * 0.3 // Reduced weight when both are mid-degree.
+                ratio * 0.3
             }
         } else {
             0.0
         };
 
-        // Composite: weighted sum of all factors.
-        let surprise = confidence_factor * 0.35
-            + type_crossing * 0.2
-            + community_crossing * 0.25
-            + hub_jump * 0.2;
+        // Factor 5: cross-directory (different source directories).
+        let dir_crossing = match (src_node, tgt_node) {
+            (Some(s), Some(t)) => {
+                let s_dir = s
+                    .source_file
+                    .as_deref()
+                    .and_then(|f| Path::new(f).parent());
+                let t_dir = t
+                    .source_file
+                    .as_deref()
+                    .and_then(|f| Path::new(f).parent());
+                match (s_dir, t_dir) {
+                    (Some(a), Some(b)) if a != b => 1.0,
+                    _ => 0.0,
+                }
+            }
+            _ => 0.0,
+        };
+
+        // Factor 6: semantic similarity boost.
+        let semantic_boost = if edge.kind == EdgeKind::SemanticallySimilarTo {
+            0.5
+        } else {
+            0.0
+        };
+
+        // Factor 7: confidence tier bonus (AMBIGUOUS most surprising).
+        let confidence_tier = match edge.confidence {
+            Confidence::Ambiguous => 1.0,
+            Confidence::Inferred => 0.67,
+            Confidence::Extracted => 0.33,
+        };
+
+        // Factor 8: inverse weight (lower weight = more surprising).
+        let weight_surprise = 1.0 - edge.weight.clamp(0.0, 1.0);
+
+        // 8-factor composite.
+        let surprise = confidence_factor * 0.20
+            + type_crossing * 0.15
+            + community_crossing * 0.15
+            + hub_jump * 0.10
+            + dir_crossing * 0.15
+            + semantic_boost * 0.10
+            + confidence_tier * 0.10
+            + weight_surprise * 0.05;
 
         candidates.push(SurprisingEdge {
             from: src.to_string(),
@@ -106,7 +151,6 @@ pub fn find_surprising(graph: &KnowledgeGraph, top_n: usize) -> Vec<SurprisingEd
     }
 
     // Sort: highest composite surprise first.
-    // Tie-break: AMBIGUOUS before INFERRED before EXTRACTED.
     candidates.sort_by(|a, b| {
         let conf_ord = |c: &Confidence| -> u8 {
             match c {
@@ -124,4 +168,50 @@ pub fn find_surprising(graph: &KnowledgeGraph, top_n: usize) -> Vec<SurprisingEd
 
     candidates.truncate(top_n);
     candidates
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graph::{Edge, KnowledgeGraph, Node, NodeKind};
+
+    #[test]
+    fn test_cross_directory_surprise() {
+        let mut g = KnowledgeGraph::new();
+        g.add_node(Node {
+            id: "a".into(),
+            label: "handler".into(),
+            kind: NodeKind::Code,
+            source_file: Some("src/api/handler.rs".into()),
+            source_location: None,
+            community: Some(0),
+            metadata: Default::default(),
+        });
+        g.add_node(Node {
+            id: "b".into(),
+            label: "model".into(),
+            kind: NodeKind::Code,
+            source_file: Some("src/db/models.rs".into()),
+            source_location: None,
+            community: Some(1),
+            metadata: Default::default(),
+        });
+        g.add_edge(
+            "a",
+            "b",
+            Edge {
+                kind: EdgeKind::DependsOn,
+                confidence: Confidence::Inferred,
+                confidence_score: 0.5,
+                weight: 0.5,
+                source_file: None,
+                source_location: None,
+            },
+        );
+
+        let results = find_surprising(&g, 10);
+        assert!(!results.is_empty());
+        // Cross-directory + cross-community + low confidence → high surprise.
+        assert!(results[0].surprise > 0.3);
+    }
 }

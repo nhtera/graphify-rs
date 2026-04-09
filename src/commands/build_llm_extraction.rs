@@ -120,6 +120,9 @@ pub(crate) async fn run_llm_extraction(
                         edges_added += 1;
                     }
                 }
+                for he in extraction.hyperedges {
+                    graph.add_hyperedge(he);
+                }
             }
             Err(e) => {
                 token_tracker.record_error();
@@ -140,10 +143,10 @@ pub(crate) async fn run_llm_extraction(
     }
 }
 
-/// Extract text from a file based on its NodeKind.
+/// Extract text from a file based on its extension.
 /// Uses format-specific extractors for binary formats (PDF, DOCX, XLSX)
 /// and falls back to plain-text reading for documents.
-fn extract_file_text(path: &std::path::Path) -> anyhow::Result<String> {
+pub(crate) fn extract_file_text(path: &std::path::Path) -> anyhow::Result<String> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     match ext {
         "pdf" => ingest::pdf::extract_pdf_text(path),

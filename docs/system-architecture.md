@@ -19,7 +19,7 @@ File List ────────────────────→ 2. Has
 Changed Files ────────────────→ 3. Parsing (Parallel)
                                ├─ Tree-sitter AST extraction
                                ├─ Comments, signatures, definitions
-                               └─ Support: 17 languages (Rust, Python, TS/JS, Go, Java, C, C++, Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C)
+                               └─ Support: 18 languages (Rust, Python, TS/JS, Go, Java, C, C++, Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, Kotlin)
     ↓
 Extracted Entities ───────────→ 4. Graph Construction
 (Code artifacts,                ├─ Add nodes (Code, Document, Paper, Image)

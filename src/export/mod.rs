@@ -8,6 +8,7 @@ pub mod html;
 pub(crate) mod html_data;
 pub(crate) mod html_template;
 pub mod json;
+pub mod canvas;
 pub mod neo4j;
 pub mod obsidian;
 pub mod svg;
@@ -22,6 +23,7 @@ pub enum ExportFormat {
     Html,
     GraphMl,
     Obsidian,
+    Canvas,
     Svg,
     Neo4j,
 }
@@ -34,6 +36,7 @@ impl ExportFormat {
             "html" => Some(Self::Html),
             "graphml" => Some(Self::GraphMl),
             "obsidian" => Some(Self::Obsidian),
+            "canvas" => Some(Self::Canvas),
             "svg" => Some(Self::Svg),
             "neo4j" | "cypher" => Some(Self::Neo4j),
             _ => None,
@@ -42,7 +45,7 @@ impl ExportFormat {
 
     /// All valid format names (for error messages).
     pub fn valid_names() -> &'static [&'static str] {
-        &["json", "html", "graphml", "obsidian", "svg", "neo4j"]
+        &["json", "html", "graphml", "obsidian", "canvas", "svg", "neo4j"]
     }
 }
 
@@ -57,6 +60,7 @@ pub fn export_graph(
         ExportFormat::Html => html::export(graph, output),
         ExportFormat::GraphMl => graphml::export(graph, output),
         ExportFormat::Obsidian => obsidian::export(graph, output),
+        ExportFormat::Canvas => canvas::export(graph, output),
         ExportFormat::Svg => svg::export(graph, output),
         ExportFormat::Neo4j => neo4j::export(graph, output),
     }

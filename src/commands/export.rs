@@ -77,6 +77,7 @@ fn default_output(graph_dir: &Path, format: &ExportFormat) -> PathBuf {
         ExportFormat::Html => graph_dir.join("graph.html"),
         ExportFormat::GraphMl => graph_dir.join("graph.graphml"),
         ExportFormat::Obsidian => graph_dir.join("obsidian_vault"),
+        ExportFormat::Canvas => graph_dir.join("graph.canvas"),
         ExportFormat::Svg => graph_dir.join("graph.svg"),
         ExportFormat::Neo4j => graph_dir.join("graph.cypher"),
     }

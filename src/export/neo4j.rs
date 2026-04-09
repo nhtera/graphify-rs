@@ -62,3 +62,69 @@ pub fn export(graph: &KnowledgeGraph, output: &Path) -> anyhow::Result<()> {
 fn escape_cypher(s: &str) -> String {
     s.replace('\\', "\\\\").replace('\'', "\\'")
 }
+
+/// Push graph directly to Neo4j via Bolt protocol.
+/// Requires the `neo4j` feature flag to be enabled.
+/// Returns (nodes_pushed, edges_pushed).
+#[cfg(feature = "neo4j")]
+pub async fn push_to_neo4j(
+    graph: &KnowledgeGraph,
+    uri: &str,
+    user: &str,
+    password: &str,
+) -> anyhow::Result<(usize, usize)> {
+    let config = neo4rs::ConfigBuilder::default()
+        .uri(uri)
+        .user(user)
+        .password(password)
+        .build()?;
+    let client = neo4rs::Graph::connect(config).await?;
+
+    let mut nodes_pushed = 0usize;
+    let mut edges_pushed = 0usize;
+
+    // MERGE nodes in batches of 100.
+    let node_ids: Vec<&str> = graph.node_ids();
+    for chunk in node_ids.chunks(100) {
+        let mut txn = client.start_txn().await?;
+        for &id in chunk {
+            let node = graph.get_node(id).unwrap();
+            let kind = format!("{:?}", node.kind);
+            let community = node.community.unwrap_or(0) as i64;
+            let query = format!(
+                "MERGE (n:{kind} {{id: $id}}) SET n.label = $label, n.community = $comm"
+            );
+            txn.run(
+                neo4rs::query(&query)
+                    .param("id", id)
+                    .param("label", node.label.as_str())
+                    .param("comm", community),
+            )
+            .await?;
+            nodes_pushed += 1;
+        }
+        txn.commit().await?;
+    }
+
+    // MERGE edges.
+    for (src, tgt, edge) in graph.edges() {
+        let rel_type = format!("{:?}", edge.kind).to_uppercase();
+        let query = format!(
+            "MATCH (a {{id: $src}}), (b {{id: $tgt}}) \
+             MERGE (a)-[r:{rel_type}]->(b) \
+             SET r.confidence = $conf, r.score = $score"
+        );
+        client
+            .run(
+                neo4rs::query(&query)
+                    .param("src", src)
+                    .param("tgt", tgt)
+                    .param("conf", format!("{:?}", edge.confidence))
+                    .param("score", edge.confidence_score),
+            )
+            .await?;
+        edges_pushed += 1;
+    }
+
+    Ok((nodes_pushed, edges_pushed))
+}

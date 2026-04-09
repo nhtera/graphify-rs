@@ -11,6 +11,8 @@ pub enum NodeKind {
     Document,
     Paper,
     Image,
+    /// Docstrings, NOTE/HACK/TODO/FIXME/WHY/RATIONALE comments.
+    Rationale,
 }
 
 /// Confidence level for edges — how certain is this relationship.
