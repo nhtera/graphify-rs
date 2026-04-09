@@ -16,7 +16,7 @@ fn discover_with_sensitive(sensitive_filename: &str) -> bool {
     let dir = TempDir::new().unwrap();
     fs::write(dir.path().join("main.rs"), "fn main(){}").unwrap();
     fs::write(dir.path().join(sensitive_filename), "sensitive").unwrap();
-    let results = discover_files(dir.path()).unwrap();
+    let results = discover_files(dir.path(), false).unwrap();
     results.iter().any(|(p, _)| {
         p.file_name()
             .and_then(|n| n.to_str())
@@ -129,7 +129,7 @@ fn test_non_sensitive_normal_files() {
     fs::write(project.join("main.rs"), "fn main(){}").unwrap();
     fs::write(project.join("README.md"), "# Hello").unwrap();
     fs::write(project.join("app.py"), "def x(): pass").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 3);
 }
 

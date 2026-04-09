@@ -12,7 +12,7 @@ fn discover_with_file(dir: &TempDir, filename: &str) -> Vec<(std::path::PathBuf,
     let project = dir.path().join("project");
     fs::create_dir_all(&project).unwrap();
     fs::write(project.join(filename), "content").unwrap();
-    discover_files(&project).unwrap()
+    discover_files(&project, false).unwrap()
 }
 
 // --- File type classification ---
@@ -40,7 +40,7 @@ fn test_discover_typescript_files() {
     fs::create_dir_all(&project).unwrap();
     fs::write(project.join("index.ts"), "content").unwrap();
     fs::write(project.join("component.tsx"), "content").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 2);
     assert!(results.iter().all(|(_, kind)| *kind == NodeKind::Code));
 }
@@ -52,7 +52,7 @@ fn test_discover_javascript_files() {
     fs::create_dir_all(&project).unwrap();
     fs::write(project.join("app.js"), "content").unwrap();
     fs::write(project.join("component.jsx"), "content").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 2);
     assert!(results.iter().all(|(_, kind)| *kind == NodeKind::Code));
 }
@@ -97,7 +97,7 @@ fn test_discover_images() {
     fs::write(project.join("photo.png"), "img").unwrap();
     fs::write(project.join("icon.jpg"), "img").unwrap();
     fs::write(project.join("logo.svg"), "img").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 3);
     assert!(results.iter().all(|(_, kind)| *kind == NodeKind::Image));
 }
@@ -112,7 +112,7 @@ fn test_discover_skips_unknown_ext() {
     fs::write(project.join("data.csv"), "a,b").unwrap();
     fs::write(project.join("file.xyz"), "data").unwrap();
     fs::write(project.join("main.rs"), "fn main(){}").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     // Only main.rs should be discovered
     assert_eq!(results.len(), 1);
     assert!(results[0].0.ends_with("main.rs"));
@@ -125,7 +125,7 @@ fn test_discover_skips_sensitive_env() {
     fs::create_dir_all(&project).unwrap();
     fs::write(project.join(".env"), "SECRET=abc").unwrap();
     fs::write(project.join("main.rs"), "fn main(){}").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 1);
     assert!(!results.iter().any(|(p, _)| p.ends_with(".env")));
 }
@@ -138,7 +138,7 @@ fn test_discover_skips_sensitive_keys() {
     fs::write(project.join("id_rsa"), "key").unwrap();
     fs::write(project.join("server.pem"), "cert").unwrap();
     fs::write(project.join("main.rs"), "fn main(){}").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 1);
     assert!(results[0].0.ends_with("main.rs"));
 }
@@ -152,7 +152,7 @@ fn test_discover_skips_node_modules() {
     fs::create_dir_all(&nm).unwrap();
     fs::write(nm.join("dep.js"), "module").unwrap();
     fs::write(project.join("app.js"), "app").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 1);
     assert!(results[0].0.ends_with("app.js"));
 }
@@ -166,7 +166,7 @@ fn test_discover_skips_git_dir() {
     fs::create_dir_all(&git).unwrap();
     fs::write(git.join("config.rs"), "git internals").unwrap();
     fs::write(project.join("main.rs"), "fn main(){}").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 1);
     assert!(results[0].0.ends_with("main.rs"));
 }
@@ -180,7 +180,7 @@ fn test_discover_skips_target_dir() {
     fs::create_dir_all(&target).unwrap();
     fs::write(target.join("output.rs"), "compiled").unwrap();
     fs::write(project.join("lib.rs"), "pub fn x(){}").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 1);
     assert!(results[0].0.ends_with("lib.rs"));
 }
@@ -190,7 +190,7 @@ fn test_discover_empty_dir() {
     let dir = TempDir::new().unwrap();
     let project = dir.path().join("project");
     fs::create_dir_all(&project).unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert!(results.is_empty());
 }
 
@@ -202,7 +202,7 @@ fn test_discover_nested_dirs() {
     fs::create_dir_all(&sub).unwrap();
     fs::write(sub.join("helper.rs"), "fn help(){}").unwrap();
     fs::write(project.join("main.rs"), "fn main(){}").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 2);
 }
 
@@ -227,7 +227,7 @@ fn test_discover_graphifyignore() {
     )
     .unwrap();
 
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     let names: Vec<&str> = results
         .iter()
         .filter_map(|(p, _)| p.file_name().and_then(|n| n.to_str()))
@@ -253,7 +253,7 @@ fn test_discover_skips_sensitive_envrc() {
     fs::write(project.join(".envrc"), "export KEY=val").unwrap();
     fs::write(project.join(".env.staging"), "DB=x").unwrap();
     fs::write(project.join("main.rs"), "fn main(){}").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 1, "only main.rs should be discovered");
     assert!(results[0].0.ends_with("main.rs"));
 }
@@ -267,7 +267,7 @@ fn test_discover_skips_sensitive_ssh_keys() {
     fs::write(project.join("id_ecdsa"), "key").unwrap();
     fs::write(project.join("id_ed25519.pub"), "pubkey").unwrap();
     fs::write(project.join("main.rs"), "fn main(){}").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 1);
     assert!(results[0].0.ends_with("main.rs"));
 }
@@ -280,7 +280,7 @@ fn test_discover_skips_auth_dotfiles() {
     fs::write(project.join(".pgpass"), "host:port:db:user:pass").unwrap();
     fs::write(project.join(".htpasswd"), "user:hash").unwrap();
     fs::write(project.join("main.rs"), "fn main(){}").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 1);
     assert!(results[0].0.ends_with("main.rs"));
 }
@@ -293,7 +293,7 @@ fn test_discover_skips_cloud_credentials() {
     fs::write(project.join("aws_credentials"), "key=val").unwrap();
     fs::write(project.join("service_account.json"), "{}").unwrap();
     fs::write(project.join("main.rs"), "fn main(){}").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 1);
     assert!(results[0].0.ends_with("main.rs"));
 }
@@ -330,12 +330,34 @@ fn test_discover_symlinks_not_followed() {
     }
 
     fs::write(project.join("main.rs"), "fn main(){}").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
 
     // Should only find main.rs, not files through symlink
     // (follow_links=false in WalkDir)
     #[cfg(unix)]
     assert_eq!(results.len(), 1);
+}
+
+#[test]
+fn test_discover_follows_symlinks_when_enabled() {
+    let dir = TempDir::new().unwrap();
+    let project = dir.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+    let target_dir = TempDir::new().unwrap();
+    let target_project = target_dir.path().join("target_project");
+    fs::create_dir_all(&target_project).unwrap();
+    fs::write(target_project.join("linked.rs"), "fn x(){}").unwrap();
+
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&target_project, project.join("linked")).unwrap();
+    }
+
+    fs::write(project.join("main.rs"), "fn main(){}").unwrap();
+    // With follow_symlinks=true, should find both main.rs and linked.rs
+    let results = discover_files(&project, true).unwrap();
+    #[cfg(unix)]
+    assert_eq!(results.len(), 2, "should follow symlink and find linked.rs");
 }
 
 #[test]

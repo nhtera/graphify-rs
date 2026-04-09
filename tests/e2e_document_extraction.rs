@@ -35,7 +35,7 @@ fn test_discover_docx_files() {
     let project = dir.path().join("project");
     fs::create_dir_all(&project).unwrap();
     fs::write(project.join("report.docx"), "fake docx").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].1, NodeKind::Document);
 }
@@ -46,7 +46,7 @@ fn test_discover_xlsx_files() {
     let project = dir.path().join("project");
     fs::create_dir_all(&project).unwrap();
     fs::write(project.join("data.xlsx"), "fake xlsx").unwrap();
-    let results = discover_files(&project).unwrap();
+    let results = discover_files(&project, false).unwrap();
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].1, NodeKind::Document);
 }

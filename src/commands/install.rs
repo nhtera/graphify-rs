@@ -23,6 +23,12 @@ pub enum InstallPlatform {
     Codex,
     /// Install for OpenCode
     Opencode,
+    /// Install for Claw
+    Claw,
+    /// Install for Droid
+    Droid,
+    /// Install for Windows (AppData)
+    Windows,
 }
 
 struct PlatformConfig {
@@ -50,6 +56,21 @@ const PLATFORMS: &[(&str, PlatformConfig)] = &[
         agent_file: "AGENTS.md",
         name: "OpenCode",
     }),
+    ("claw", PlatformConfig {
+        skill_dir: ".claw/skills/graphify",
+        agent_file: "AGENTS.md",
+        name: "Claw",
+    }),
+    ("droid", PlatformConfig {
+        skill_dir: ".droid/skills/graphify",
+        agent_file: "AGENTS.md",
+        name: "Droid",
+    }),
+    ("windows", PlatformConfig {
+        skill_dir: ".config/graphify/skills",
+        agent_file: "CLAUDE.md",
+        name: "Windows",
+    }),
 ];
 
 pub async fn run(args: InstallArgs) -> anyhow::Result<()> {
@@ -57,6 +78,9 @@ pub async fn run(args: InstallArgs) -> anyhow::Result<()> {
         InstallPlatform::Claude => "claude",
         InstallPlatform::Codex => "codex",
         InstallPlatform::Opencode => "opencode",
+        InstallPlatform::Claw => "claw",
+        InstallPlatform::Droid => "droid",
+        InstallPlatform::Windows => "windows",
     };
 
     let config = PLATFORMS
@@ -66,7 +90,13 @@ pub async fn run(args: InstallArgs) -> anyhow::Result<()> {
         .expect("platform config exists");
 
     let home = dirs::home_dir().ok_or_else(|| anyhow::anyhow!("Cannot determine home directory"))?;
-    let skill_dir = home.join(config.skill_dir);
+    let skill_dir = if key == "windows" {
+        // On Windows, use %APPDATA% (config_dir); on other platforms, fall back to home.
+        let base = dirs::config_dir().unwrap_or_else(|| home.clone());
+        base.join("graphify").join("skills")
+    } else {
+        home.join(config.skill_dir)
+    };
 
     // 1. Write SKILL.md
     std::fs::create_dir_all(&skill_dir)?;

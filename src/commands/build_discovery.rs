@@ -5,6 +5,7 @@ use crate::graph::NodeKind;
 use anyhow::Context;
 use glob::Pattern;
 use regex::Regex;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use walkdir::WalkDir;
@@ -68,12 +69,14 @@ const SKIP_DIRS: &[&str] = &[
 ];
 
 /// Recursively discover and classify files in a directory.
-pub fn discover_files(root: &Path) -> anyhow::Result<Vec<(PathBuf, NodeKind)>> {
+/// When `follow_symlinks` is true, symbolic links are followed with cycle detection.
+pub fn discover_files(root: &Path, follow_symlinks: bool) -> anyhow::Result<Vec<(PathBuf, NodeKind)>> {
     let mut files = Vec::new();
     let ignore_patterns = load_ignore_patterns(root);
+    let mut visited = HashSet::new();
 
     for entry in WalkDir::new(root)
-        .follow_links(false)
+        .follow_links(follow_symlinks)
         .into_iter()
         .filter_entry(|e| !should_skip_dir(e))
     {
@@ -84,6 +87,16 @@ pub fn discover_files(root: &Path) -> anyhow::Result<Vec<(PathBuf, NodeKind)>> {
         }
 
         let path = entry.path();
+
+        // Cycle detection when following symlinks.
+        if follow_symlinks {
+            if let Ok(canonical) = path.canonicalize() {
+                if !visited.insert(canonical) {
+                    tracing::warn!("Symlink cycle detected, skipping: {}", path.display());
+                    continue;
+                }
+            }
+        }
 
         if is_sensitive(path) {
             tracing::debug!("Skipping sensitive file: {}", path.display());

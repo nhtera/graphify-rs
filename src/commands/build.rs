@@ -50,6 +50,10 @@ pub struct BuildArgs {
     /// Verbose output
     #[arg(short, long)]
     pub verbose: bool,
+
+    /// Follow symbolic links during file discovery
+    #[arg(long)]
+    pub follow_symlinks: bool,
 }
 
 /// A discovered file with its classification and content hash.
@@ -105,7 +109,7 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     }
 
     // Step 1: Discover files
-    let files = discover_files(&args.path)?;
+    let files = discover_files(&args.path, args.follow_symlinks)?;
     tracing::info!("Discovered {} supported files", files.len());
 
     if files.is_empty() {
