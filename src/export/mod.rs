@@ -1,7 +1,10 @@
-//! Multi-format export: JSON, HTML, Obsidian, GraphML, Neo4j, SVG.
+//! Multi-format graph export.
 //!
-//! Each format is in its own submodule. The `export_graph` dispatcher
-//! validates format and delegates to the appropriate writer.
+//! Supports 7 formats: JSON, HTML, GraphML, Obsidian vault, Obsidian Canvas,
+//! SVG diagram, and Neo4j Cypher. Each format is in its own submodule.
+//!
+//! Use `ExportFormat::from_str_loose` for case-insensitive format parsing,
+//! and `export_graph` to dispatch to the appropriate writer.
 
 pub mod graphml;
 pub mod html;

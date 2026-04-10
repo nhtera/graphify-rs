@@ -1,12 +1,12 @@
 # Codebase Summary - graphify-rs
 
-**Last Updated:** 2026-04-10 | **Status:** ✅ Feature Complete | **Tests:** 483 passing
+**Last Updated:** 2026-04-11 | **Status:** ✅ Feature Complete | **Tests:** 513 passing
 
 ## Quick Reference
 
 | Property | Value |
 |----------|-------|
-| **Test Suite** | 483 passing, 15 ignored (network/env-dependent) |
+| **Test Suite** | 513 passing, 12 ignored (network/env-dependent) |
 | **Languages** | 19 via tree-sitter (26 file extensions) |
 | **Binary Size** | ~18MB (release) |
 | **Performance** | ~45s for 1000 files |
@@ -28,7 +28,9 @@
 
 ## Architecture Overview
 
-See [system-architecture.md](./system-architecture.md) for detailed technical architecture, pipeline diagrams, and data structures.
+For a **quick overview**, see [`ARCHITECTURE.md`](../ARCHITECTURE.md) and [`SECURITY.md`](../SECURITY.md) at the project root.
+
+For **deep technical details**, see [system-architecture.md](./system-architecture.md) with detailed technical architecture, pipeline diagrams, data structures, and algorithm internals.
 
 ## Module Organization
 

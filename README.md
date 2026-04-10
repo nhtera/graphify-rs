@@ -15,6 +15,57 @@ Build, query, and visualize knowledge graphs from **code, documents, papers, and
 - **Multi-format export** — JSON, HTML, Obsidian, GraphML, Neo4j, SVG
 - **Local-first** — privacy-first with local LLM fallback support
 
+## How It Works
+
+graphify-rs extracts a knowledge graph in two passes:
+
+1. **AST pass** — Tree-sitter parses source code locally (no network). Extracts functions, classes, structs, imports, and `// NOTE:` rationale comments. Every edge is tagged `EXTRACTED` with confidence 1.0.
+
+2. **LLM pass** — Documents, papers, and images are sent to an LLM API (Anthropic or OpenAI). The LLM returns structured JSON: concept nodes, semantic edges (`ConceptuallyRelatedTo`, `SharesDataWith`, `RationaleFor`), and hyperedges. Every edge is tagged `INFERRED` (0.4–0.9) or `AMBIGUOUS` (0.1–0.3).
+
+After extraction, Louvain community detection clusters related nodes, and a report highlights god nodes, surprising connections, and knowledge gaps.
+
+```
+Files → AST parse (local) → LLM extract (optional) → Graph → Cluster → Report
+```
+
+## File Types
+
+| Category | Extensions | Extraction Method |
+|----------|-----------|-------------------|
+| **Code** | `.rs` `.py` `.js` `.ts` `.tsx` `.jsx` `.go` `.java` `.c` `.cpp` `.h` `.rb` `.cs` `.kt` `.scala` `.php` `.swift` `.lua` `.zig` `.ex` `.exs` `.sh` `.bash` `.zsh` `.ps1` `.vue` `.svelte` `.m` `.mm` `.jl` | Tree-sitter AST (local) |
+| **Documents** | `.md` `.txt` `.rst` `.adoc` `.org` `.docx` `.xlsx` | LLM semantic extraction |
+| **Papers** | `.pdf` | LLM semantic extraction |
+| **Images** | `.png` `.jpg` `.jpeg` `.gif` `.svg` `.webp` | LLM vision extraction |
+
+19 languages have dedicated tree-sitter parsers. Shell scripts (`.sh`, `.bash`, `.zsh`) and Vue/Svelte (`.vue`, `.svelte`) are classified as code but use generic extraction.
+
+## What You Get
+
+After `graphify-rs build`, the output directory contains:
+
+| File | Description |
+|------|-------------|
+| `graph.json` | Full knowledge graph — nodes, edges, hyperedges |
+| `GRAPH_REPORT.md` | Human-readable analysis with actionable insights |
+| `graph.html` | Interactive visualization (unless `--no-viz`) |
+| `manifest.json` | Build metadata — file list, timestamps, hashes |
+
+The report includes:
+- **God nodes** — High-connectivity hubs ranked by edge count × centrality
+- **Surprising connections** — Cross-community edges the LLM discovered
+- **Knowledge gaps** — Isolated nodes and thin communities
+- **Suggested questions** — What to investigate next
+- **Hyperedges** — Multi-way relationships (e.g., "error isolation is the rationale for validation, enrichment, and pipeline design")
+
+## Privacy
+
+- **Code files** are parsed **locally** via tree-sitter — never sent to any API
+- **Documents, papers, and images** are sent to your configured LLM API for semantic extraction
+- **No telemetry** — graphify-rs makes zero analytics or tracking calls
+- **API keys** are read from environment variables, never logged or stored in output
+- To run fully offline, use code-only corpora (no `.md`, `.pdf`, or image files) — AST extraction needs no network
+
 ## Installation
 
 ```bash
@@ -104,7 +155,7 @@ graphify-rs export [OPTIONS]
 
 Options:
   -g, --graph-dir <DIR>  Graph data directory [default: ./graph_data]
-  -f, --format <FMT>     json | html | obsidian | graphml | neo4j | svg [default: json]
+  -f, --format <FMT>     json | html | obsidian | graphml | canvas | neo4j | svg [default: json]
   -o, --output <PATH>    Output path
       --neo4j-url <URL>  Neo4j bolt URL for direct push
 ```
@@ -161,7 +212,7 @@ src/
 ### Graph Model
 
 - **Directed graph** — `petgraph::StableGraph<Node, Edge, Directed>`
-- **4 node types** — Code, Document, Paper, Image
+- **5 node types** — Code, Document, Paper, Image, Rationale
 - **18 edge types** — structural (Contains, Calls, Imports, Extends, ...) + semantic (Cites, ConceptuallyRelatedTo, ...)
 - **3 confidence levels** — Extracted (1.0), Inferred (0.4-0.9), Ambiguous (0.1-0.3)
 - Stable indices survive node removal
@@ -181,6 +232,76 @@ log_level = "info"
 Precedence: CLI args > environment variables > config file > defaults.
 
 Environment variables: `GRAPHIFY_OUTPUT`, `GRAPHIFY_JOBS`.
+
+### LLM Configuration
+
+Set your API key to enable semantic extraction from documents, papers, and images:
+
+```bash
+# Anthropic (default)
+export ANTHROPIC_API_KEY=sk-ant-...
+
+# Or OpenAI
+export OPENAI_API_KEY=sk-...
+```
+
+Or in `graphify.toml`:
+
+```toml
+[llm]
+provider = "anthropic"   # or "openai"
+model = "claude-sonnet-4-20250514"
+```
+
+Without an API key, graphify-rs runs in AST-only mode — code files are parsed locally, document/paper/image files are skipped.
+
+## .graphifyignore
+
+Create a `.graphifyignore` file in your project root to exclude files from the graph:
+
+```gitignore
+# Skip generated files
+*.generated.ts
+*.min.js
+
+# Skip vendor directories
+vendor/**
+third_party/**
+
+# Skip test fixtures
+tests/fixtures/**
+
+# Skip large data files
+data/**/*.csv
+```
+
+Each line is a glob pattern. Empty lines and `#` comments are ignored. Patterns are matched against file paths relative to the corpus root.
+
+Additionally, these directories are always skipped: `.git`, `node_modules`, `target`, `__pycache__`, `.venv`, `venv`, `.tox`, `dist`, `build`, `graph_data`.
+
+## Using graph.json with an LLM
+
+The generated `graph.json` is designed to be fed directly to an LLM for Q&A:
+
+```bash
+# 1. Build the graph
+graphify-rs build ./my-project
+
+# 2. Generate the report
+graphify-rs report -g ./graph_data
+
+# 3. Ask questions
+graphify-rs query search "How does authentication work?" -g ./graph_data
+
+# 4. Find paths between concepts
+graphify-rs query path auth_middleware database -g ./graph_data
+
+# 5. Or give graph.json directly to your LLM assistant
+cat ./graph_data/graph.json | pbcopy
+# Paste into ChatGPT/Claude: "Here's my project's knowledge graph. How is error handling structured?"
+```
+
+The graph preserves provenance — every edge has `source_file` and `confidence` so the LLM (or you) can trace claims back to source code.
 
 ## Development
 

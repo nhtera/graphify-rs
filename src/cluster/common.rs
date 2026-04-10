@@ -9,7 +9,7 @@ use std::collections::HashMap;
 /// Result of clustering: maps node ID → community ID.
 pub type CommunityMap = HashMap<String, u32>;
 
-/// Adjacency list: adj[i] = vec of (neighbor_index, weight).
+/// Adjacency list: `adj[i]` = vec of (neighbor_index, weight).
 /// Undirected: union of incoming + outgoing edges.
 pub type Adjacency = Vec<Vec<(usize, f64)>>;
 

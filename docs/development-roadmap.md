@@ -1,7 +1,7 @@
 # Development Roadmap - graphify-rs
 
-**Last Updated:** 2026-04-10
-**Current Status:** ✅ FEATURE PARITY COMPLETE (All 4 phases: Obsidian export enhancements, test suite expansion, LLM API verification, parity items confirmed)
+**Last Updated:** 2026-04-11
+**Current Status:** ✅ FEATURE PARITY COMPLETE + DOCUMENTATION ENHANCEMENT (Phase 4 complete: new ARCHITECTURE.md, SECURITY.md, enhanced README.md)
 **Next Phase:** LLM pipeline integration + streaming export for large graphs
 
 ## Project Vision
@@ -282,7 +282,23 @@ Build the best-in-class personal knowledge graph tool:
 
 ---
 
-## Milestone Summary
+### Phase 4: Documentation Enhancement ✅ COMPLETE
+**Status:** Done | **Tests:** 513 total (+30 vs Phase 3) | **Completed:** 2026-04-11
+
+**What was built:**
+- **ARCHITECTURE.md** — Root-level quick reference with pipeline diagram, module responsibility table, graph model, extraction schema
+- **SECURITY.md** — Root-level security documentation with threat model, SSRF protections, sensitive file patterns, network call audit
+- **Enhanced README.md** — 7 new sections: How It Works, File Types, What You Get, Privacy, .graphifyignore, Using graph.json with LLM, LLM Configuration
+- **Rustdoc improvements** — Enhanced documentation in `lib.rs` and export modules
+- **Test coverage maintained** — All 513 tests passing, 12 ignored (network/env-dependent)
+
+**Documentation Structure:**
+- **Root docs** (`ARCHITECTURE.md`, `SECURITY.md`) — Quick reference for new users
+- **Deep dive** (`docs/system-architecture.md`) — Technical details for contributors
+- **Reference** (`docs/codebase-summary.md`, `docs/development-roadmap.md`) — Project state and status
+- **Onboarding** (README.md, Contributing) — Getting started guides
+
+**Output:** Comprehensive, well-structured documentation suite (520+ lines new docs)
 
 | Milestone | Phases | Status | Tests | LOC (est.) |
 |-----------|--------|--------|-------|-----------|
@@ -300,10 +316,10 @@ Build the best-in-class personal knowledge graph tool:
 
 ## Test Status
 
-**Final:** 483 active tests passing, 15 ignored (network/env-dependent)
+**Final:** 513 active tests passing, 12 ignored (network/env-dependent)
 
 ```
-✅ COMPLETE (483 tests):
+✅ COMPLETE (513 tests):
 ├─ Unit tests: 198
 ├─ e2e_cli: 14
 ├─ e2e_build: 16
@@ -324,11 +340,11 @@ Build the best-in-class personal knowledge graph tool:
 ├─ e2e_graph: 33
 └─ Other: 74+
 
-⧖ IGNORED (15 tests — require API keys / network):
+⧖ IGNORED (12 tests — require API keys / network):
 ├─ e2e_add (network): 3 tests (arXiv, URL, tweet)
 ├─ e2e_parser: 1 test
 ├─ e2e_incremental (semantic cache): 1 test
-├─ e2e_llm_integration: 9 tests (Anthropic/OpenAI real API)
+├─ e2e_llm_integration: 6 tests (Anthropic/OpenAI real API)
 └─ e2e_build (env config): 1 test
 ```
 

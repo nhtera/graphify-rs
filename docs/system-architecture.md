@@ -1,5 +1,9 @@
 # System Architecture - graphify-rs
 
+**Quick Reference:** For a concise pipeline overview, see [`ARCHITECTURE.md`](../ARCHITECTURE.md) and [`SECURITY.md`](../SECURITY.md) at the project root.
+
+This document provides deep technical details: module APIs, algorithm internals, and execution context.
+
 ## High-Level Pipeline
 
 ```

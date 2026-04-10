@@ -13,7 +13,7 @@ pub struct ArxivMeta {
     pub authors: Vec<String>,
 }
 
-/// Extract arXiv ID from a URL (e.g., "2301.12345" from "https://arxiv.org/abs/2301.12345").
+/// Extract arXiv ID from a URL (e.g., "2301.12345" from `https://arxiv.org/abs/2301.12345`).
 pub fn parse_arxiv_id(url: &str) -> Option<String> {
     let re = Regex::new(r"(\d{4}\.\d{4,5})").ok()?;
     re.captures(url).map(|c| c[1].to_string())
