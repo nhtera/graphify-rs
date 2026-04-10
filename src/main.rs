@@ -10,6 +10,9 @@ async fn main() -> anyhow::Result<()> {
 
     let cli = Cli::parse();
 
+    // Warn if installed skills are from a different version.
+    graphify_rs::commands::install::check_skill_versions();
+
     match cli.command {
         Commands::Build(args) => graphify_rs::commands::build::run(args).await,
         Commands::Add(args) => graphify_rs::commands::add::run(args).await,

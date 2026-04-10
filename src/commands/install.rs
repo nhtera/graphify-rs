@@ -39,6 +39,10 @@ pub enum InstallPlatform {
     Trae,
     /// Install for Trae CN
     TraeCn,
+    /// Install for Aider
+    Aider,
+    /// Install for GitHub Copilot CLI
+    Copilot,
 }
 
 impl InstallPlatform {
@@ -55,6 +59,8 @@ impl InstallPlatform {
             Self::Gemini => "gemini",
             Self::Trae => "trae",
             Self::TraeCn => "trae-cn",
+            Self::Aider => "aider",
+            Self::Copilot => "copilot",
         }
     }
 }
@@ -119,6 +125,16 @@ pub(crate) const PLATFORMS: &[(&str, PlatformConfig)] = &[
         agent_file: "AGENTS.md",
         name: "Trae CN",
     }),
+    ("aider", PlatformConfig {
+        skill_dir: ".aider/graphify",
+        agent_file: "AGENTS.md",
+        name: "Aider",
+    }),
+    ("copilot", PlatformConfig {
+        skill_dir: ".copilot/skills/graphify",
+        agent_file: "",
+        name: "GitHub Copilot CLI",
+    }),
 ];
 
 pub async fn run(args: InstallArgs) -> anyhow::Result<()> {
@@ -178,6 +194,33 @@ fn install_cursor() -> anyhow::Result<()> {
     println!("✓ Installed graphify for Cursor");
     println!("  Rule:   {}", rule_path.display());
     Ok(())
+}
+
+/// Check installed skill versions against the current binary version.
+/// Warns to stderr if any installed skill is from a different version.
+pub fn check_skill_versions() {
+    let home = match dirs::home_dir() {
+        Some(h) => h,
+        None => return,
+    };
+    let current = env!("CARGO_PKG_VERSION");
+    for &(key, ref config) in PLATFORMS {
+        // Skip platforms without home-dir skills.
+        if key == "cursor" || key == "windows" {
+            continue;
+        }
+        let version_file = home.join(config.skill_dir).join(".graphify_version");
+        if let Ok(installed) = std::fs::read_to_string(&version_file) {
+            let installed = installed.trim();
+            if !installed.is_empty() && installed != current {
+                eprintln!(
+                    "warning: skill for {} is from graphify-rs {}, binary is {}. \
+                     Run 'graphify-rs install {}' to update.",
+                    config.name, installed, current, key
+                );
+            }
+        }
+    }
 }
 
 /// Append snippet to a file if the marker is not already present.
