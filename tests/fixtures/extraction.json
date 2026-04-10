@@ -1,0 +1,21 @@
+{
+  "directed": true,
+  "nodes": [
+    {"id": "auth_service", "label": "AuthService", "kind": "code", "source_file": "auth.rs", "source_location": "L10", "community": 0, "metadata": {}},
+    {"id": "user_model", "label": "UserModel", "kind": "code", "source_file": "models.rs", "source_location": "L5", "community": 0, "metadata": {}},
+    {"id": "token_handler", "label": "TokenHandler", "kind": "code", "source_file": "auth.rs", "source_location": "L45", "community": 0, "metadata": {}},
+    {"id": "api_controller", "label": "ApiController", "kind": "code", "source_file": "api.rs", "source_location": "L1", "community": 1, "metadata": {}},
+    {"id": "readme_md", "label": "README.md", "kind": "document", "source_file": "README.md", "source_location": null, "community": null, "metadata": {}},
+    {"id": "design_doc", "label": "design.md", "kind": "document", "source_file": "docs/design.md", "source_location": null, "community": null, "metadata": {}}
+  ],
+  "edges": [
+    {"source": "auth_service", "target": "user_model", "kind": "imports", "confidence": "EXTRACTED", "confidence_score": 1.0, "weight": 1.0, "source_file": "auth.rs", "source_location": "L2"},
+    {"source": "auth_service", "target": "token_handler", "kind": "contains", "confidence": "EXTRACTED", "confidence_score": 1.0, "weight": 1.0, "source_file": "auth.rs", "source_location": null},
+    {"source": "api_controller", "target": "auth_service", "kind": "depends_on", "confidence": "EXTRACTED", "confidence_score": 1.0, "weight": 1.0, "source_file": "api.rs", "source_location": "L3"},
+    {"source": "readme_md", "target": "api_controller", "kind": "documents", "confidence": "INFERRED", "confidence_score": 0.7, "weight": 0.7, "source_file": null, "source_location": null},
+    {"source": "design_doc", "target": "auth_service", "kind": "conceptually_related_to", "confidence": "AMBIGUOUS", "confidence_score": 0.2, "weight": 0.2, "source_file": null, "source_location": null}
+  ],
+  "hyperedges": [
+    {"id": "auth_stack", "label": "Authentication Stack", "node_ids": ["auth_service", "user_model", "token_handler"], "confidence": "EXTRACTED", "confidence_score": 0.85}
+  ]
+}

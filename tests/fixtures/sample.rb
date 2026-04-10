@@ -1,0 +1,28 @@
+require 'json'
+require 'net/http'
+
+# NOTE: Generic API client with GET/POST support
+class ApiClient
+  def initialize(base_url)
+    @base_url = base_url
+  end
+
+  def get(path)
+    fetch(path, 'GET')
+  end
+
+  def post(path, body)
+    fetch(path, 'POST')
+  end
+
+  private
+
+  def fetch(path, method)
+    uri = URI(@base_url + path)
+    Net::HTTP.get(uri)
+  end
+end
+
+def parse_response(raw)
+  JSON.parse(raw)
+end
