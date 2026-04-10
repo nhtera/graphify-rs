@@ -12,7 +12,7 @@ pub mod questions;
 pub mod surprising;
 pub mod token_cost;
 
-use crate::graph::{EdgeKind, KnowledgeGraph};
+use crate::graph::{Confidence, EdgeKind, KnowledgeGraph};
 use std::collections::HashSet;
 use std::io::Write;
 use std::path::Path;
@@ -27,7 +27,8 @@ pub fn generate_report_with_diff(
     let surprising = surprising::find_surprising(graph, 5);
     let communities = community_summary::summarize_communities(graph);
     let gap_analysis = gaps::compute_gaps(graph, &communities);
-    let hyperedges = gaps::find_hyperedges(graph);
+    let structural_hyperedges = gaps::find_hyperedges(graph);
+    let llm_hyperedges = graph.hyperedges();
     let ambiguous = ambiguous_edges::find_ambiguous_edges(graph);
     let suggested = questions::generate_questions_with_discovery(
         &god_nodes,
@@ -68,7 +69,7 @@ pub fn generate_report_with_diff(
     write_surprising(&mut buf, &surprising)?;
     write_ambiguous(&mut buf, &ambiguous)?;
     write_gaps(&mut buf, &gap_analysis)?;
-    write_hyperedges(&mut buf, &hyperedges)?;
+    write_hyperedges(&mut buf, &structural_hyperedges, llm_hyperedges)?;
     write_questions(&mut buf, &suggested)?;
 
     buf.flush()?;
@@ -89,6 +90,42 @@ fn write_summary(
     writeln!(w, "- **Nodes:** {}", graph.node_count())?;
     writeln!(w, "- **Edges:** {}", graph.edge_count())?;
     writeln!(w, "- **Communities:** {}", communities.len())?;
+
+    // Confidence breakdown.
+    let total = graph.edge_count();
+    if total > 0 {
+        let mut extracted = 0usize;
+        let mut inferred = 0usize;
+        let mut ambiguous = 0usize;
+        let mut inferred_sum = 0.0f64;
+
+        for (_, _, edge) in graph.edges() {
+            match edge.confidence {
+                Confidence::Extracted => extracted += 1,
+                Confidence::Inferred => {
+                    inferred += 1;
+                    inferred_sum += edge.confidence_score;
+                }
+                Confidence::Ambiguous => ambiguous += 1,
+            }
+        }
+
+        writeln!(
+            w,
+            "- **Confidence:** EXTRACTED {:.0}% | INFERRED {:.0}% | AMBIGUOUS {:.0}%",
+            extracted as f64 / total as f64 * 100.0,
+            inferred as f64 / total as f64 * 100.0,
+            ambiguous as f64 / total as f64 * 100.0,
+        )?;
+        if inferred > 0 {
+            writeln!(
+                w,
+                "- **Avg inferred confidence:** {:.0}%",
+                inferred_sum / inferred as f64 * 100.0
+            )?;
+        }
+    }
+
     writeln!(w)?;
     Ok(())
 }
@@ -178,13 +215,14 @@ fn write_surprising(
         for se in surprising {
             writeln!(
                 w,
-                "- **{}** → **{}** — {:?} ({:?}, confidence {:.0}%, surprise {:.0}%)",
+                "- **{}** → **{}** — {:?} ({:?}, confidence {:.0}%, surprise {:.0}%)\n  _Why:_ {}",
                 se.from,
                 se.to,
                 se.kind,
                 se.confidence,
                 se.confidence_score * 100.0,
-                se.surprise * 100.0
+                se.surprise * 100.0,
+                se.why
             )?;
         }
         writeln!(w)?;
@@ -261,27 +299,48 @@ fn write_gaps(w: &mut impl Write, gaps: &gaps::GapAnalysis) -> anyhow::Result<()
 
 fn write_hyperedges(
     w: &mut impl Write,
-    hyperedges: &[(String, Vec<String>, EdgeKind)],
+    structural: &[(String, Vec<String>, EdgeKind)],
+    llm: &[crate::llm::Hyperedge],
 ) -> anyhow::Result<()> {
     writeln!(w, "## Hyperedges\n")?;
-    if hyperedges.is_empty() {
-        writeln!(w, "_No hyperedge patterns detected._\n")?;
-    } else {
-        for (target, sources, kind) in hyperedges {
+
+    if !llm.is_empty() {
+        writeln!(w, "### Semantic Hyperedges (LLM-extracted)\n")?;
+        for he in llm {
+            writeln!(
+                w,
+                "- **{}** — {} ({:?}, {:.0}% confidence)",
+                he.label,
+                he.node_ids.join(", "),
+                he.confidence,
+                he.confidence_score * 100.0
+            )?;
+        }
+        writeln!(w)?;
+    }
+
+    if !structural.is_empty() {
+        writeln!(w, "### Structural Hyperedges (pattern-detected)\n")?;
+        for (target, sources, kind) in structural {
             writeln!(w, "- **{target}** ← {} [{:?}]", sources.join(", "), kind)?;
         }
         writeln!(w)?;
     }
+
+    if llm.is_empty() && structural.is_empty() {
+        writeln!(w, "_No hyperedge patterns detected._\n")?;
+    }
     Ok(())
 }
 
-fn write_questions(w: &mut impl Write, questions: &[String]) -> anyhow::Result<()> {
+fn write_questions(w: &mut impl Write, questions: &[questions::SuggestedQuestion]) -> anyhow::Result<()> {
     writeln!(w, "## Suggested Questions\n")?;
     if questions.is_empty() {
         writeln!(w, "_Graph too small for meaningful questions._\n")?;
     } else {
         for (i, q) in questions.iter().enumerate() {
-            writeln!(w, "{}. {q}", i + 1)?;
+            writeln!(w, "{}. **[{}]** {}", i + 1, q.category, q.question)?;
+            writeln!(w, "   _{}_", q.why)?;
         }
         writeln!(w)?;
     }

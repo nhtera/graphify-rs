@@ -330,7 +330,7 @@ fn test_report_all_five_question_types() {
     );
 
     // Questions should cover various types from our test graph
-    let q_text = questions.join(" ");
+    let q_text: String = questions.iter().map(|q| q.question.as_str()).collect::<Vec<_>>().join(" ");
     let has_isolated_q = q_text.contains("isolated") || q_text.contains("orphan");
     assert!(
         has_isolated_q || questions.len() >= 2,

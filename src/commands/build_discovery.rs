@@ -117,24 +117,46 @@ pub fn discover_files(root: &Path, follow_symlinks: bool) -> anyhow::Result<Vec<
     Ok(files)
 }
 
-/// Load ignore patterns from `.graphifyignore` file in the project root.
-/// Each non-empty, non-comment line is compiled as a glob pattern.
+/// Load ignore patterns from `.graphifyignore` files — project root + ancestor directories.
+/// Walks up from root until `.git` boundary or filesystem root.
 fn load_ignore_patterns(root: &Path) -> Vec<Pattern> {
-    let ignore_file = root.join(".graphifyignore");
-    let content = match std::fs::read_to_string(&ignore_file) {
-        Ok(c) => c,
-        Err(_) => return Vec::new(),
-    };
+    let mut raw_patterns = Vec::new();
 
+    // Load from project root first.
+    if let Ok(content) = std::fs::read_to_string(root.join(".graphifyignore")) {
+        raw_patterns.extend(parse_ignore_lines(&content));
+    }
+
+    // Walk up ancestors until .git or filesystem root.
+    let mut dir = root.parent();
+    while let Some(parent) = dir {
+        if let Ok(content) = std::fs::read_to_string(parent.join(".graphifyignore")) {
+            raw_patterns.extend(parse_ignore_lines(&content));
+        }
+        // Stop at .git boundary (monorepo root).
+        if parent.join(".git").exists() {
+            break;
+        }
+        dir = parent.parent();
+    }
+
+    raw_patterns
+        .into_iter()
+        .filter_map(|line| {
+            Pattern::new(&line)
+                .map_err(|e| tracing::warn!("Invalid .graphifyignore pattern '{line}': {e}"))
+                .ok()
+        })
+        .collect()
+}
+
+/// Parse non-empty, non-comment lines from a .graphifyignore file.
+fn parse_ignore_lines(content: &str) -> Vec<String> {
     content
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .filter_map(|line| {
-            Pattern::new(line)
-                .map_err(|e| tracing::warn!("Invalid .graphifyignore pattern '{line}': {e}"))
-                .ok()
-        })
+        .map(|line| line.to_string())
         .collect()
 }
 
@@ -213,6 +235,47 @@ pub fn detect_paper_signals(content: &str) -> usize {
 /// Returns true if content has ≥3 academic paper signals.
 pub fn is_paper(content: &str) -> bool {
     detect_paper_signals(content) >= 3
+}
+
+/// Convert DOCX/XLSX files to markdown sidecars for the LLM extraction pipeline.
+/// Writes converted files to `{output}/converted/{stem}.md`.
+pub fn convert_office_files(
+    files: &[(PathBuf, NodeKind)],
+    output_dir: &Path,
+) -> Vec<(PathBuf, NodeKind)> {
+    let converted_dir = output_dir.join("converted");
+    let mut extra_files = Vec::new();
+
+    for (path, _kind) in files {
+        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+        let text = match ext {
+            "docx" => crate::ingest::docx::extract_docx_text(path).ok(),
+            "xlsx" => crate::ingest::xlsx::extract_xlsx_text(path).ok(),
+            _ => None,
+        };
+
+        if let Some(text) = text {
+            if !text.trim().is_empty() {
+                if std::fs::create_dir_all(&converted_dir).is_err() {
+                    continue;
+                }
+                let stem = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("file");
+                let md_path = converted_dir.join(format!("{stem}.md"));
+                let content = format!(
+                    "---\nsource_file: \"{}\"\nconverted_from: \"{ext}\"\n---\n\n{text}\n",
+                    path.display()
+                );
+                if std::fs::write(&md_path, content).is_ok() {
+                    extra_files.push((md_path, NodeKind::Document));
+                }
+            }
+        }
+    }
+
+    extra_files
 }
 
 /// Corpus health warning — emitted when the corpus size is unusual.

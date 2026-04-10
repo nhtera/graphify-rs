@@ -1,5 +1,40 @@
 # Project Changelog - graphify-rs
 
+## [1.3.0] - 2026-04-11 — PYTHON PARITY GAP FIXES (Phase 2 completion)
+
+### Added
+- **Add command enhancements:**
+  - Markdown file output to `{output}/sources/{node_id}.md` with YAML frontmatter (source, type, author, contributor, captured_at)
+  - Content enters LLM extraction pipeline on next `build --update`
+- **Source type expansion:** 10 variants (was 7)
+  - `ImageUrl` — binary download support
+  - `RemotePdf` — download + text extraction
+  - `YouTube` — feature-gated yt-dlp + whisper integration
+- **Report improvements:**
+  - Surprising connections: added `_Why:_ ...` explanations from 6 scoring factors
+  - Hyperedges section split into "Semantic (LLM-extracted)" and "Structural (pattern-detected)"
+  - Summary: confidence breakdown showing EXTRACTED/INFERRED/AMBIGUOUS percentages + avg inferred confidence
+- **Build pipeline enhancements:**
+  - DOCX/XLSX files auto-converted to markdown sidecars during build (in `{output}/converted/`)
+  - `.graphifyignore` now loaded from project root AND all ancestor directories up to `.git` boundary
+  - Markdown: YAML frontmatter stripped before SHA256 hashing (metadata-only changes don't invalidate cache)
+- **Query memory:** Files now include `source_nodes`, `type: "query"`, `contributor: "graphify"`
+- **MCP tools:** New `list_communities` tool (8th MCP tool) — lists communities with size, cohesion, top nodes
+- **Clustering:** Leiden primary algorithm with Louvain fallback (improved community quality)
+
+### Changed
+- Report generation now uses confidence-aware analysis
+- Hyperedges categorized by source (semantic vs structural)
+
+### Fixed
+- Cache invalidation for metadata-only changes in markdown files
+- Community detection robustness with dual-algorithm approach
+
+### Test Results
+- **513 tests passing** (was 483), 12 ignored (network/env-dependent)
+
+---
+
 ## [1.2.0] - 2026-04-10 — FULL FEATURE PARITY v2
 
 ### Added

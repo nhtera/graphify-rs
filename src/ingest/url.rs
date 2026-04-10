@@ -13,6 +13,9 @@ const MAX_REDIRECTS: usize = 10;
 /// Max response body size (10 MB).
 const MAX_BODY_SIZE: u64 = 10 * 1024 * 1024;
 
+/// Max binary download size (50 MB) — for images and PDFs.
+const MAX_BINARY_SIZE: u64 = 50 * 1024 * 1024;
+
 /// Fetch a URL and return plain text content (HTML tags stripped).
 /// Applies SSRF protections: DNS resolution check + redirect validation.
 pub async fn fetch_url_text(url: &str) -> anyhow::Result<String> {
@@ -87,6 +90,75 @@ pub async fn fetch_url_text(url: &str) -> anyhow::Result<String> {
 
         let html = resp.text().await.context("Failed to read response body")?;
         return Ok(strip_html(&html));
+    }
+}
+
+/// Fetch raw binary content from a URL with full SSRF protection.
+/// Used for image and PDF downloads (max 50 MB).
+pub async fn fetch_url_binary(url: &str) -> anyhow::Result<Vec<u8>> {
+    validate_dns(url)?;
+
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .context("Failed to build HTTP client")?;
+
+    let mut current_url = url.to_string();
+    let mut redirects = 0;
+
+    loop {
+        let resp = client
+            .get(&current_url)
+            .header("User-Agent", "graphify-rs/0.1")
+            .send()
+            .await
+            .context("Failed to fetch URL")?;
+
+        let status = resp.status();
+
+        if status.is_redirection() {
+            redirects += 1;
+            if redirects > MAX_REDIRECTS {
+                anyhow::bail!("Too many redirects (>{MAX_REDIRECTS}) fetching {url}");
+            }
+
+            let location = resp
+                .headers()
+                .get("location")
+                .and_then(|v| v.to_str().ok())
+                .ok_or_else(|| anyhow::anyhow!("Redirect without Location header"))?;
+
+            let redirect_url = reqwest::Url::parse(location)
+                .or_else(|_| reqwest::Url::parse(&current_url).and_then(|base| base.join(location)))
+                .context("Invalid redirect URL")?;
+
+            match redirect_url.scheme() {
+                "http" | "https" => {}
+                scheme => {
+                    anyhow::bail!(
+                        "Blocked redirect to disallowed scheme '{scheme}': {redirect_url}"
+                    );
+                }
+            }
+
+            validate_dns(redirect_url.as_str())?;
+            current_url = redirect_url.to_string();
+            continue;
+        }
+
+        if !status.is_success() {
+            anyhow::bail!("HTTP {status} fetching {current_url}");
+        }
+
+        if let Some(len) = resp.content_length() {
+            if len > MAX_BINARY_SIZE {
+                anyhow::bail!("Response too large ({len} bytes, max {MAX_BINARY_SIZE})");
+            }
+        }
+
+        let bytes = resp.bytes().await.context("Failed to read response body")?;
+        return Ok(bytes.to_vec());
     }
 }
 

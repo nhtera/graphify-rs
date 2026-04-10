@@ -17,6 +17,8 @@ pub struct SurprisingEdge {
     pub confidence_score: f64,
     /// Computed composite surprise score (higher = more surprising).
     pub surprise: f64,
+    /// Human-readable explanation of why this edge is surprising.
+    pub why: String,
 }
 
 /// Find top `top_n` surprising connections using 8-factor composite scoring.
@@ -165,6 +167,34 @@ pub fn find_surprising(graph: &KnowledgeGraph, top_n: usize) -> Vec<SurprisingEd
             surprise *= 1.20;
         }
 
+        // Build human-readable why explanation from active factors.
+        let mut reasons: Vec<&str> = Vec::new();
+        if community_crossing > 0.5 {
+            reasons.push("bridges separate communities");
+        }
+        if type_crossing > 0.5 {
+            reasons.push("crosses node types");
+        }
+        if dir_crossing > 0.5 {
+            reasons.push("crosses directories");
+        }
+        if edge.confidence == Confidence::Ambiguous {
+            reasons.push("ambiguous confidence");
+        } else if edge.confidence == Confidence::Inferred {
+            reasons.push("inferred by LLM");
+        }
+        if hub_jump > 0.5 {
+            reasons.push("peripheral-to-hub jump");
+        }
+        if matches!(edge.kind, EdgeKind::SemanticallySimilarTo) {
+            reasons.push("semantic similarity (unexpected)");
+        }
+        let why = if reasons.is_empty() {
+            "low-confidence cross-reference".to_string()
+        } else {
+            reasons.join(", ")
+        };
+
         candidates.push(SurprisingEdge {
             from: src.to_string(),
             to: tgt.to_string(),
@@ -172,6 +202,7 @@ pub fn find_surprising(graph: &KnowledgeGraph, top_n: usize) -> Vec<SurprisingEd
             confidence: edge.confidence.clone(),
             confidence_score: edge.confidence_score,
             surprise,
+            why,
         });
     }
 

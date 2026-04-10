@@ -13,23 +13,27 @@ INPUT                          PROCESSING                              OUTPUT
 Directory                      1. Discovery
     │                          ├─ File traversal (walkdir)
     │                          ├─ Classification (extension)
-    │                          └─ Filtering (sensitive, ignored)
+    │                          ├─ Filtering (sensitive, ignored)
+    │                          └─ .graphifyignore from project root + ancestors
     ↓
 File List ────────────────────→ 2. Hashing & Incremental Detection
-                               ├─ SHA256 content hash
+                               ├─ SHA256 content hash (metadata-stripped for .md)
                                ├─ mtime comparison
                                └─ Skip unchanged files
     ↓
 Changed Files ────────────────→ 3. Parsing (Parallel)
                                ├─ Tree-sitter AST extraction
                                ├─ Comments, signatures, definitions
-                               └─ Support: 19 languages (Rust, Python, TS/JS, Go, Java, C, C++, Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, Kotlin, Julia)
-                                   + Video/audio via Whisper (when `--features video`)
+                               ├─ Support: 19 languages (Rust, Python, TS/JS, Go, Java, C, C++, Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, Kotlin, Julia)
+                               ├─ DOCX/XLSX auto-converted to markdown (in `{output}/converted/`)
+                               └─ URL types: File, Url, ImageUrl, RemotePdf, YouTube (feature-gated)
     ↓
 Extracted Entities ───────────→ 4. Graph Construction
 (Code artifacts,                ├─ Add nodes (Code, Document, Paper, Image)
  relations)                     ├─ Add edges (Structural + Semantic)
-                               └─ Tag confidence (Extracted/Inferred/Ambiguous)
+                               ├─ Tag confidence (Extracted/Inferred/Ambiguous)
+                               ├─ Support hyperedges (3+ node groupings)
+                               └─ Track source_nodes, confidence breakdown
     ↓
 Knowledge Graph ──────────────→ 4B. LLM EXTRACTION (Phase 1B) ⏳
 (with parser edges)            ├─ Run on non-code files (.md, .txt, .rst)
@@ -40,9 +44,9 @@ Knowledge Graph ──────────────→ 4B. LLM EXTRACTION
                                └─ Tag confidence (Inferred, 0.4-0.9)
     ↓
 Enhanced Graph ───────────────→ 5. CLUSTERING (Phase 3) ✅
-(nodes + edges)                ├─ Louvain modularity optimization
+(nodes + edges)                ├─ Leiden primary + Louvain fallback
                                ├─ Community ID assignment
-                               ├─ Oversized community splitting
+                               ├─ Oversized community splitting (>25% nodes)
                                └─ Modularity Q score calculation
     ├──→ WATCH MODE (Phase 8) ✅
     │   ├─ File system watcher (notify v6)
@@ -62,7 +66,9 @@ Clustered Graph ───────────────→ 6. Export (Phas
 Exported Data ─────────────────→ 7. Report Generation (Phase 5) ✅
                                ├─ God nodes (degree/betweenness/PageRank)
                                ├─ Community summaries (cohesion, major entities)
-                               ├─ Surprising connections (8-factor composite scoring)
+                               ├─ Confidence breakdown (EXTRACTED/INFERRED/AMBIGUOUS %)
+                               ├─ Surprising connections with explanations (6 scoring factors)
+                               ├─ Hyperedges (split: Semantic LLM vs Structural pattern-detected)
                                ├─ Suggested questions (4 discovery walkers + templates)
                                ├─ Graph diff / snapshot comparison (--diff flag)
                                └─ Gap detection (isolated, thin communities, ambiguity)
@@ -163,27 +169,22 @@ User Input: graphify-rs build [PATH] [OPTIONS]
     │
     └─→ Step 1: FILE DISCOVERY
         ├─ Recursive traversal (walkdir)
+        ├─ Load .graphifyignore from project root + ancestors (up to .git boundary)
         ├─ Classification by extension
         ├─ Filter sensitive files (.env, .git, venv, etc.)
         └─ Output: Vec<(path, kind)>
              │
              └─→ Step 2: INCREMENTAL DETECTION
-                ├─ Hash new/modified files
+                ├─ Hash new/modified files (SHA256, markdown frontmatter stripped)
                 ├─ Skip unchanged (mtime + hash match)
                 └─ Output: Vec<path> to process
-                     │
-                     ├─→ Step 2B: VIDEO TRANSCRIPTION (if `--features video`) 🎬
-                     │   ├─ Filter video/audio files
-                     │   ├─ Download remote videos (yt-dlp, optional)
-                     │   ├─ Transcribe to text via Whisper CLI
-                     │   ├─ Cache transcriptions (SHA256)
-                     │   └─ Output: Temp text files + original video metadata
                      │
                      └─→ Step 3: PARALLEL PARSING
                         ├─ Spawn worker threads (Rayon)
                         ├─ Tree-sitter parse each file
                         ├─ Extract: comments, functions, classes, imports
-                        ├─ For transcribed videos: treat as Document nodes
+                        ├─ DOCX/XLSX auto-converted to markdown sidecars
+                        ├─ Classify sources (10 variants: File, Url, ImageUrl, RemotePdf, YouTube, etc.)
                         └─ Output: Vec<ParsedFile>
                              │
                              └─→ Step 4: GRAPH CONSTRUCTION
@@ -195,7 +196,7 @@ User Input: graphify-rs build [PATH] [OPTIONS]
                                 └─ Output: KnowledgeGraph
                                      │
                                      └─→ Step 5: CLUSTERING (Phase 3) ✅
-                                        ├─ Run Louvain algorithm
+                                        ├─ Run Leiden primary + Louvain fallback
                                         ├─ Assign community IDs
                                         ├─ Calculate modularity Q
                                         ├─ Split oversized communities
@@ -204,7 +205,7 @@ User Input: graphify-rs build [PATH] [OPTIONS]
                                              └─→ Step 6: SAVE & VISUALIZE
                                                 ├─ Serialize to graph.json
                                                 ├─ Generate graph.html (interactive)
-                                                ├─ Log statistics
+                                                ├─ Log statistics + confidence breakdown
                                                 └─ Output: graph_data/ directory
 ```
 
@@ -213,11 +214,11 @@ User Input: graphify-rs build [PATH] [OPTIONS]
 ### LLM Integration Flow
 
 ```
-INPUT: KnowledgeGraph with parser edges + non-code files (including transcribed videos)
+INPUT: KnowledgeGraph with parser edges + non-code files
 
 1. FILE FILTERING
-   └─ Process non-code files only (.md, .txt, .rst, transcribed .txt from video)
-   └─ Skip images (SVG unsupported by Claude vision)
+   └─ Process non-code files only (.md, .txt, .rst)
+   └─ Support DOCX/XLSX converted to markdown
    └─ Respect api_key configuration (graceful skip if missing)
 
 2. EXTRACTION MODES
@@ -234,7 +235,6 @@ INPUT: KnowledgeGraph with parser edges + non-code files (including transcribed 
 3. PROMPT GENERATION
    ├─ System prompt: domain awareness + output format
    ├─ User prompt: document content (truncated at 100K chars)
-   ├─ For videos: Optional domain hint from `build_whisper_prompt()` in transcription step
    └─ JSON response format for structured extraction
 
 4. API CALL (Anthropic or OpenAI)
@@ -249,6 +249,7 @@ INPUT: KnowledgeGraph with parser edges + non-code files (including transcribed 
    ├─ Extract JSON response
    ├─ Validate node/edge structure
    ├─ Support hyperedges (3+ node groupings)
+   ├─ Track source_nodes + contributor metadata
    ├─ Tag confidence (Inferred, 0.4-0.9)
    └─ Handle parse errors gracefully
 
@@ -256,7 +257,7 @@ INPUT: KnowledgeGraph with parser edges + non-code files (including transcribed 
    ├─ Add semantic nodes to graph
    ├─ Create edges with LLM-extracted relationships
    ├─ Avoid duplicates by node name matching
-   ├─ For videos: metadata tracks original video file + transcription model used
+   ├─ Metadata tracks extraction mode + confidence breakdown
    └─ Output: Enriched KnowledgeGraph
 
 ERROR HANDLING:
@@ -264,8 +265,7 @@ ERROR HANDLING:
 ├─ 429/5xx → Retry with backoff, continue on failure
 ├─ Truncation → Warn, process first 100K chars
 ├─ Parse errors → Log, continue with valid extractions
-├─ SVG images → Skip with info log
-└─ Video transcription failures → Skip video, continue with other files
+└─ Unsupported file format → Skip with info log
 ```
 
 ### LLM API (`src/llm/mod.rs`)
@@ -312,44 +312,50 @@ max_tokens = 2048               # response limit
 
 ## Clustering Architecture (Phase 3 - Complete)
 
-### Louvain Algorithm Flow
+### Leiden + Louvain Algorithm Flow
 
 ```
 INPUT: KnowledgeGraph with directed edges
 
-1. INITIALIZATION
-   └─ Each node = own community
-   └─ Build undirected adjacency (union of in/out edges)
-   └─ Weight = confidence_score (0.0-1.0)
+PRIMARY: LEIDEN ALGORITHM
+├─ Refined modularity optimization (improves on Louvain)
+├─ Better handling of oversized communities
+└─ Output: High-quality community partition
 
-2. PHASE 1: LOCAL MOVES (repeat until convergence)
-   ├─ For each node (sorted by ID for determinism):
-   │  ├─ Compute modularity gain for moving to each neighbor's community
-   │  ├─ Accept move that maximizes gain
-   │  └─ Update community assignments
-   └─ If any move made: repeat
+FALLBACK: LOUVAIN ALGORITHM (if Leiden fails)
+├─ 1. INITIALIZATION
+│   └─ Each node = own community
+│   └─ Build undirected adjacency (union of in/out edges)
+│   └─ Weight = confidence_score (0.0-1.0)
+│
+├─ 2. PHASE 1: LOCAL MOVES (repeat until convergence)
+│   ├─ For each node (sorted by ID for determinism):
+│   │  ├─ Compute modularity gain for moving to each neighbor's community
+│   │  ├─ Accept move that maximizes gain
+│   │  └─ Update community assignments
+│   └─ If any move made: repeat
+│
+├─ 3. PHASE 2: AGGREGATION
+│   ├─ Collapse communities into super-nodes
+│   ├─ Super-edges = sum of inter-community edges
+│   ├─ Self-loops = intra-community edges
+│   └─ Create super-graph
+│
+├─ 4. REPEAT
+│   └─ Run Phase 1+2 on super-graph until modularity plateau (gain < 0.001)
+│
+└─ 5. POST-PROCESSING
+    ├─ Flatten community hierarchy
+    ├─ Renumber by size (largest = 0)
+    ├─ Calculate modularity Q score
+    └─ Apply assignments to original KnowledgeGraph
 
-3. PHASE 2: AGGREGATION
-   ├─ Collapse communities into super-nodes
-   ├─ Super-edges = sum of inter-community edges
-   ├─ Self-loops = intra-community edges
-   └─ Create super-graph
-
-4. REPEAT
-   └─ Run Phase 1+2 on super-graph until modularity plateau (gain < 0.001)
-
-5. POST-PROCESSING
-   ├─ Flatten community hierarchy
-   ├─ Renumber by size (largest = 0)
-   ├─ Calculate modularity Q score
-   └─ Apply assignments to original KnowledgeGraph
-
-6. OVERSIZED SPLITTING
-   ├─ If community size > max(10, 0.25 * total_nodes):
-   │  ├─ Extract subgraph
-   │  ├─ Recursively run Louvain
-   │  └─ Assign sub-community IDs
-   └─ Output: Final community assignments
+OVERSIZED SPLITTING:
+├─ If community size > max(10, 0.25 * total_nodes):
+│  ├─ Extract subgraph
+│  ├─ Recursively run Leiden/Louvain
+│  └─ Assign sub-community IDs
+└─ Output: Final community assignments
 
 METRICS:
 ├─ Modularity Q: sum of (actual - expected) / 2m

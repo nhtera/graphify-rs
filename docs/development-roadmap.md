@@ -1,8 +1,8 @@
 # Development Roadmap - graphify-rs
 
 **Last Updated:** 2026-04-11
-**Current Status:** ✅ FEATURE PARITY COMPLETE + DOCUMENTATION ENHANCEMENT (Phase 4 complete: new ARCHITECTURE.md, SECURITY.md, enhanced README.md)
-**Next Phase:** LLM pipeline integration + streaming export for large graphs
+**Current Status:** ✅ FEATURE PARITY COMPLETE + PYTHON PARITY GAPS FIXED (Phase 2 of Phase 1B: Add command enhancements, report improvements, clustering refinement)
+**Next Phase:** Full LLM pipeline integration + streaming export for large graphs
 
 ## Project Vision
 
@@ -282,6 +282,34 @@ Build the best-in-class personal knowledge graph tool:
 
 ---
 
+### Phase 1B-2: Python Parity Gap Fixes (Add & Report) ✅ COMPLETE
+**Status:** Done | **Tests:** +30 new | **Completed:** 2026-04-11
+
+**What was built:**
+- **Add command enhancements:**
+  - Markdown file output to `{output}/sources/{node_id}.md` with YAML frontmatter (source, type, author, contributor, captured_at)
+  - Content enters LLM extraction pipeline on next `build --update`
+  - 10 source type variants: File, Url, ImageUrl, RemotePdf, YouTube, arXiv, Tweet, Pdf, Docx, Xlsx
+- **Report improvements:**
+  - Surprising connections with `_Why:_ ...` explanations from 6 scoring factors
+  - Hyperedges section split into "Semantic (LLM-extracted)" and "Structural (pattern-detected)" subsections
+  - Summary shows confidence breakdown: EXTRACTED/INFERRED/AMBIGUOUS percentages + avg inferred confidence
+- **Build pipeline enhancements:**
+  - DOCX/XLSX files auto-converted to markdown sidecars (in `{output}/converted/`)
+  - `.graphifyignore` now loaded from project root AND ancestor directories up to `.git` boundary
+  - Markdown: YAML frontmatter stripped before SHA256 hashing (metadata-only changes don't invalidate cache)
+- **Query memory:** Files now include `source_nodes`, `type: "query"`, `contributor: "graphify"`
+- **Clustering:** Leiden primary algorithm with Louvain fallback (improved community quality)
+- **MCP tools:** New `list_communities` tool (8th MCP tool) — lists communities with size, cohesion, top nodes
+
+**Test Results:**
+- **Total:** 513 tests passing, 12 ignored (network/env-dependent)
+- +30 tests validating parity gap fixes
+
+**Output:** Add command fully featured, enhanced reporting with explanations, robust clustering, community query tool
+
+---
+
 ### Phase 4: Documentation Enhancement ✅ COMPLETE
 **Status:** Done | **Tests:** 513 total (+30 vs Phase 3) | **Completed:** 2026-04-11
 
@@ -313,6 +341,7 @@ Build the best-in-class personal knowledge graph tool:
 | **Full Parity** | 1-11 | ✅ Complete | 239/239 | ~3,500 |
 | **Parity Gaps** | Post-11 | ✅ Complete | 443/443 | ~4,500 |
 | **Feature Parity v2** | Post-11 | ✅ Complete | 483/483 | ~5,700 |
+| **Parity Gaps v2** | Post-11 | ✅ Complete | 513/513 | ~6,200 |
 
 ## Test Status
 

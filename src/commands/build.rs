@@ -3,6 +3,7 @@
 use crate::cluster;
 use crate::commands::build_discovery::discover_files;
 use crate::commands::build_discovery::check_corpus_health;
+use crate::commands::build_discovery::convert_office_files;
 use crate::commands::build_llm_extraction;
 use crate::config::GlobalConfig;
 use crate::graph::{KnowledgeGraph, Node};
@@ -117,6 +118,13 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
 
     if files.is_empty() {
         anyhow::bail!("No supported files found in {}", args.path.display());
+    }
+
+    // Step 1a.0: Auto-convert DOCX/XLSX to markdown sidecars for extraction.
+    let converted = convert_office_files(&files, &config.output_dir);
+    if !converted.is_empty() {
+        tracing::info!("Converted {} office files to markdown", converted.len());
+        files.extend(converted);
     }
 
     // Step 1a: Transcribe video/audio files (if video feature enabled)

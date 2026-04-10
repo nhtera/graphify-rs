@@ -13,13 +13,45 @@ use std::collections::HashSet;
 /// Max number of questions returned.
 const MAX_QUESTIONS: usize = 7;
 
+/// Category of a suggested investigation question.
+pub enum QuestionCategory {
+    GodNode,
+    Community,
+    Surprising,
+    Isolation,
+    Dependency,
+    Ambiguity,
+    Bridge,
+}
+
+impl std::fmt::Display for QuestionCategory {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::GodNode => write!(f, "god-node"),
+            Self::Community => write!(f, "community"),
+            Self::Surprising => write!(f, "surprising"),
+            Self::Isolation => write!(f, "isolation"),
+            Self::Dependency => write!(f, "dependency"),
+            Self::Ambiguity => write!(f, "ambiguity"),
+            Self::Bridge => write!(f, "bridge"),
+        }
+    }
+}
+
+/// A suggested investigation question with category and rationale.
+pub struct SuggestedQuestion {
+    pub question: String,
+    pub category: QuestionCategory,
+    pub why: String,
+}
+
 /// Generate questions from pre-computed analysis (template-based, backward-compatible).
 pub fn generate_questions(
     god_nodes: &[GodNode],
     communities: &[CommunitySummary],
     surprising: &[SurprisingEdge],
     has_isolated: bool,
-) -> Vec<String> {
+) -> Vec<SuggestedQuestion> {
     generate_template_questions(god_nodes, communities, surprising, has_isolated)
 }
 
@@ -31,35 +63,35 @@ pub fn generate_questions_with_discovery(
     surprising: &[SurprisingEdge],
     has_isolated: bool,
     graph: &KnowledgeGraph,
-) -> Vec<String> {
+) -> Vec<SuggestedQuestion> {
     let mut seen = HashSet::new();
     let mut questions = Vec::new();
 
     // Template-based questions first
     for q in generate_template_questions(god_nodes, communities, surprising, has_isolated) {
-        if seen.insert(q.clone()) {
+        if seen.insert(q.question.clone()) {
             questions.push(q);
         }
     }
 
     // Discovery-based questions from graph walking
     for q in discover_ambiguous_edge_questions(graph) {
-        if seen.insert(q.clone()) {
+        if seen.insert(q.question.clone()) {
             questions.push(q);
         }
     }
     for q in discover_bridge_node_questions(graph) {
-        if seen.insert(q.clone()) {
+        if seen.insert(q.question.clone()) {
             questions.push(q);
         }
     }
     for q in discover_inferred_edge_questions(graph) {
-        if seen.insert(q.clone()) {
+        if seen.insert(q.question.clone()) {
             questions.push(q);
         }
     }
     for q in discover_isolated_node_questions(graph) {
-        if seen.insert(q.clone()) {
+        if seen.insert(q.question.clone()) {
             questions.push(q);
         }
     }
@@ -74,87 +106,124 @@ fn generate_template_questions(
     communities: &[CommunitySummary],
     surprising: &[SurprisingEdge],
     has_isolated: bool,
-) -> Vec<String> {
+) -> Vec<SuggestedQuestion> {
     let mut questions = Vec::new();
 
     // God node question.
     if let Some(gn) = god_nodes.first() {
-        questions.push(format!(
-            "What role does `{}` play across the codebase? ({} connections)",
-            gn.label, gn.degree
-        ));
+        questions.push(SuggestedQuestion {
+            question: format!(
+                "What role does `{}` play across the codebase? ({} connections)",
+                gn.label, gn.degree
+            ),
+            category: QuestionCategory::GodNode,
+            why: format!(
+                "{} has {} edges — understanding its role clarifies architecture",
+                gn.label, gn.degree
+            ),
+        });
     }
 
     // Community interaction question.
     if communities.len() >= 2 {
-        questions.push(format!(
-            "How do community {} ({}) and community {} ({}) interact?",
-            communities[0].id, communities[0].label,
-            communities[1].id, communities[1].label
-        ));
+        questions.push(SuggestedQuestion {
+            question: format!(
+                "How do community {} ({}) and community {} ({}) interact?",
+                communities[0].id, communities[0].label,
+                communities[1].id, communities[1].label
+            ),
+            category: QuestionCategory::Community,
+            why: "largest communities may have implicit coupling worth documenting".to_string(),
+        });
     }
 
     // Surprising connection question.
     if let Some(se) = surprising.first() {
-        questions.push(format!(
-            "Why is `{}` connected to `{}`? ({:?}, confidence {:.0}%)",
-            se.from,
-            se.to,
-            se.kind,
-            se.confidence_score * 100.0
-        ));
+        questions.push(SuggestedQuestion {
+            question: format!(
+                "Why is `{}` connected to `{}`? ({:?}, confidence {:.0}%)",
+                se.from, se.to, se.kind, se.confidence_score * 100.0
+            ),
+            category: QuestionCategory::Surprising,
+            why: se.why.clone(),
+        });
     }
 
     // Isolated nodes question.
     if has_isolated {
-        questions.push(
-            "What are the isolated components and should they be connected?".to_string(),
-        );
+        questions.push(SuggestedQuestion {
+            question: "What are the isolated components and should they be connected?".to_string(),
+            category: QuestionCategory::Isolation,
+            why: "isolated nodes may indicate missing edges or dead code".to_string(),
+        });
     }
 
     // Flow tracing question (use 2nd god node if available).
     if god_nodes.len() >= 2 {
-        questions.push(format!(
-            "Trace the dependency chain from `{}` to `{}`",
-            god_nodes[0].label, god_nodes[1].label
-        ));
+        questions.push(SuggestedQuestion {
+            question: format!(
+                "Trace the dependency chain from `{}` to `{}`",
+                god_nodes[0].label, god_nodes[1].label
+            ),
+            category: QuestionCategory::Dependency,
+            why: "dependency chains between hubs reveal critical paths".to_string(),
+        });
     }
 
     // Low-cohesion community question.
     if let Some(low_cs) = communities.iter().find(|c| c.cohesion < 0.15 && c.size >= 3) {
-        questions.push(format!(
-            "Community {} ({}) has low cohesion ({:.0}%) \u{2014} should it be split or reorganized?",
-            low_cs.id, low_cs.label, low_cs.cohesion * 100.0
-        ));
+        questions.push(SuggestedQuestion {
+            question: format!(
+                "Community {} ({}) has low cohesion ({:.0}%) \u{2014} should it be split or reorganized?",
+                low_cs.id, low_cs.label, low_cs.cohesion * 100.0
+            ),
+            category: QuestionCategory::Community,
+            why: format!(
+                "cohesion {:.0}% suggests loosely related nodes grouped together",
+                low_cs.cohesion * 100.0
+            ),
+        });
     }
 
     // Verify inferred edges on god node.
     if let Some(gn) = god_nodes.get(1) {
-        questions.push(format!(
-            "Verify: are the inferred connections to `{}` accurate?",
-            gn.label
-        ));
+        questions.push(SuggestedQuestion {
+            question: format!(
+                "Verify: are the inferred connections to `{}` accurate?",
+                gn.label
+            ),
+            category: QuestionCategory::GodNode,
+            why: "inferred edges on hub nodes amplify errors if wrong".to_string(),
+        });
     }
 
     // Ensure at least one question if graph has data.
     if questions.is_empty() && !god_nodes.is_empty() {
-        questions.push("What patterns emerge from the graph structure?".to_string());
+        questions.push(SuggestedQuestion {
+            question: "What patterns emerge from the graph structure?".to_string(),
+            category: QuestionCategory::Community,
+            why: "initial exploration when graph is small".to_string(),
+        });
     }
 
     questions
 }
 
 /// Walk edges and generate questions about AMBIGUOUS relationships.
-fn discover_ambiguous_edge_questions(graph: &KnowledgeGraph) -> Vec<String> {
+fn discover_ambiguous_edge_questions(graph: &KnowledgeGraph) -> Vec<SuggestedQuestion> {
     let mut questions = Vec::new();
     for (src_id, tgt_id, edge) in graph.edges() {
         if edge.confidence == Confidence::Ambiguous {
             let from_label = graph.get_node(src_id).map(|n| n.label.as_str()).unwrap_or(src_id);
             let to_label = graph.get_node(tgt_id).map(|n| n.label.as_str()).unwrap_or(tgt_id);
-            questions.push(format!(
-                "What is the exact relationship between `{}` and `{}`? (marked AMBIGUOUS via {:?})",
-                from_label, to_label, edge.kind
-            ));
+            questions.push(SuggestedQuestion {
+                question: format!(
+                    "What is the exact relationship between `{}` and `{}`? (marked AMBIGUOUS via {:?})",
+                    from_label, to_label, edge.kind
+                ),
+                category: QuestionCategory::Ambiguity,
+                why: "ambiguous edges may indicate extraction uncertainty — manual review recommended".to_string(),
+            });
         }
     }
     // Limit to 2 ambiguous questions to avoid flooding
@@ -163,7 +232,7 @@ fn discover_ambiguous_edge_questions(graph: &KnowledgeGraph) -> Vec<String> {
 }
 
 /// Find nodes whose neighbors span ≥2 communities (bridge nodes).
-fn discover_bridge_node_questions(graph: &KnowledgeGraph) -> Vec<String> {
+fn discover_bridge_node_questions(graph: &KnowledgeGraph) -> Vec<SuggestedQuestion> {
     let mut questions = Vec::new();
     for node_id in graph.node_ids() {
         let neighbors = graph.neighbors_undirected(node_id);
@@ -174,11 +243,19 @@ fn discover_bridge_node_questions(graph: &KnowledgeGraph) -> Vec<String> {
         if communities.len() >= 2 {
             let node_label = graph.get_node(node_id).map(|n| n.label.as_str()).unwrap_or(node_id);
             let comm_list: Vec<String> = communities.iter().map(|c| c.to_string()).collect();
-            questions.push(format!(
-                "How does `{}` bridge communities {}?",
-                node_label,
-                comm_list.join(", ")
-            ));
+            questions.push(SuggestedQuestion {
+                question: format!(
+                    "How does `{}` bridge communities {}?",
+                    node_label,
+                    comm_list.join(", ")
+                ),
+                category: QuestionCategory::Bridge,
+                why: format!(
+                    "{} connects {} communities — potential integration point",
+                    node_label,
+                    communities.len()
+                ),
+            });
         }
     }
     // Limit to 1 bridge question
@@ -187,16 +264,23 @@ fn discover_bridge_node_questions(graph: &KnowledgeGraph) -> Vec<String> {
 }
 
 /// Walk edges and generate verification questions for INFERRED relationships.
-fn discover_inferred_edge_questions(graph: &KnowledgeGraph) -> Vec<String> {
+fn discover_inferred_edge_questions(graph: &KnowledgeGraph) -> Vec<SuggestedQuestion> {
     let mut questions = Vec::new();
     for (src_id, tgt_id, edge) in graph.edges() {
         if edge.confidence == Confidence::Inferred {
             let from_label = graph.get_node(src_id).map(|n| n.label.as_str()).unwrap_or(src_id);
             let to_label = graph.get_node(tgt_id).map(|n| n.label.as_str()).unwrap_or(tgt_id);
-            questions.push(format!(
-                "Is it accurate that `{}` {:?} `{}`? (inferred, score: {:.0}%)",
-                from_label, edge.kind, to_label, edge.confidence_score * 100.0
-            ));
+            questions.push(SuggestedQuestion {
+                question: format!(
+                    "Is it accurate that `{}` {:?} `{}`? (inferred, score: {:.0}%)",
+                    from_label, edge.kind, to_label, edge.confidence_score * 100.0
+                ),
+                category: QuestionCategory::Dependency,
+                why: format!(
+                    "inferred at {:.0}% confidence — may need human verification",
+                    edge.confidence_score * 100.0
+                ),
+            });
         }
     }
     // Limit to 1 inferred question
@@ -205,16 +289,20 @@ fn discover_inferred_edge_questions(graph: &KnowledgeGraph) -> Vec<String> {
 }
 
 /// Find nodes with degree ≤ 1 (isolated/near-isolated).
-fn discover_isolated_node_questions(graph: &KnowledgeGraph) -> Vec<String> {
+fn discover_isolated_node_questions(graph: &KnowledgeGraph) -> Vec<SuggestedQuestion> {
     let mut questions = Vec::new();
     for node_id in graph.node_ids() {
         let degree = graph.neighbors_undirected(node_id).len();
         if degree == 0 {
             let label = graph.get_node(node_id).map(|n| n.label.as_str()).unwrap_or(node_id);
-            questions.push(format!(
-                "What should `{}` be connected to? (currently isolated)",
-                label
-            ));
+            questions.push(SuggestedQuestion {
+                question: format!(
+                    "What should `{}` be connected to? (currently isolated)",
+                    label
+                ),
+                category: QuestionCategory::Isolation,
+                why: format!("{} has zero edges — may be dead code or missing links", label),
+            });
         }
     }
     // Limit to 2 isolated questions
@@ -259,7 +347,8 @@ mod tests {
 
         let questions = discover_ambiguous_edge_questions(&g);
         assert_eq!(questions.len(), 1);
-        assert!(questions[0].contains("AMBIGUOUS"));
+        assert!(questions[0].question.contains("AMBIGUOUS"));
+        assert!(matches!(questions[0].category, QuestionCategory::Ambiguity));
     }
 
     #[test]
@@ -273,7 +362,8 @@ mod tests {
 
         let questions = discover_bridge_node_questions(&g);
         assert!(!questions.is_empty());
-        assert!(questions[0].contains("bridge"));
+        assert!(questions[0].question.contains("bridge"));
+        assert!(matches!(questions[0].category, QuestionCategory::Bridge));
     }
 
     #[test]
@@ -286,7 +376,8 @@ mod tests {
 
         let questions = discover_isolated_node_questions(&g);
         assert_eq!(questions.len(), 1);
-        assert!(questions[0].contains("lonely"));
+        assert!(questions[0].question.contains("lonely"));
+        assert!(matches!(questions[0].category, QuestionCategory::Isolation));
     }
 
     #[test]

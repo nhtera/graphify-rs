@@ -71,10 +71,12 @@ pub fn format_results(
 }
 
 /// Save query result to memory directory as markdown.
+/// Includes source node IDs, type, and contributor for richer memory.
 pub fn save_query_memory(
     graph_dir: &std::path::Path,
     question: &str,
     result: &str,
+    source_node_ids: &[String],
 ) -> anyhow::Result<()> {
     let memory_dir = graph_dir.join("memory");
     std::fs::create_dir_all(&memory_dir)?;
@@ -98,8 +100,24 @@ pub fn save_query_memory(
 
     let escaped_question = question.replace('"', r#"\""#);
     let node_count = result.lines().filter(|l| l.starts_with("NODE ")).count();
+
+    let source_nodes_yaml = if source_node_ids.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "source_nodes:\n{}\n",
+            source_node_ids
+                .iter()
+                .map(|id| format!("  - \"{id}\""))
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
+    };
+
     let content = format!(
-        "---\nquery: \"{escaped_question}\"\ntimestamp: \"{timestamp}\"\nnode_count: {node_count}\n---\n\n{result}\n"
+        "---\nquery: \"{escaped_question}\"\ntimestamp: \"{timestamp}\"\n\
+         node_count: {node_count}\ntype: \"query\"\ncontributor: \"graphify\"\n\
+         {source_nodes_yaml}---\n\n{result}\n"
     );
 
     std::fs::write(&path, content)?;

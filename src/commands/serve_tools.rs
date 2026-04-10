@@ -8,6 +8,7 @@ use crate::commands::query::query_path::find_shortest_path;
 use crate::commands::query::query_search::search_nodes;
 use crate::commands::query::query_traversal::{community_lookup, traverse, TraversalMode};
 use crate::graph::KnowledgeGraph;
+use crate::report::community_summary;
 use crate::report::god_nodes::find_god_nodes;
 
 /// Return tool definitions for MCP `tools/list`.
@@ -86,6 +87,16 @@ pub fn tool_definitions() -> serde_json::Value {
                 },
                 "required": ["from", "to"]
             }
+        },
+        {
+            "name": "list_communities",
+            "description": "List all communities with their size, cohesion, and top nodes.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "min_size": { "type": "integer", "description": "Minimum community size to include", "default": 1 }
+                }
+            }
         }
     ])
 }
@@ -104,6 +115,7 @@ pub fn dispatch_tool(
         "god_nodes" => tool_god_nodes(graph, args),
         "graph_stats" => tool_graph_stats(graph),
         "shortest_path" => tool_shortest_path(graph, args),
+        "list_communities" => tool_list_communities(graph, args),
         _ => Err(format!("Unknown tool: {tool_name}")),
     }
 }
@@ -228,6 +240,34 @@ fn tool_shortest_path(graph: &KnowledgeGraph, args: &serde_json::Value) -> Resul
     }
 }
 
+fn tool_list_communities(graph: &KnowledgeGraph, args: &serde_json::Value) -> Result<String, String> {
+    let min_size = args
+        .get("min_size")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(1) as usize;
+
+    let communities = community_summary::summarize_communities(graph);
+    let filtered: Vec<_> = communities.iter().filter(|c| c.size >= min_size).collect();
+
+    if filtered.is_empty() {
+        return Ok(format!(
+            "No communities found with ≥ {min_size} nodes."
+        ));
+    }
+
+    let mut result = format!(
+        "{} communities (filtered ≥ {min_size} nodes):\n\n",
+        filtered.len()
+    );
+    for cs in &filtered {
+        result.push_str(&format!(
+            "Community {} — {} ({} nodes, cohesion {:.2})\n  Top: {}\n\n",
+            cs.id, cs.label, cs.size, cs.cohesion, cs.top_nodes.join(", ")
+        ));
+    }
+    Ok(result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -267,7 +307,7 @@ mod tests {
     #[test]
     fn test_tool_definitions_count() {
         let defs = tool_definitions();
-        assert_eq!(defs.as_array().unwrap().len(), 7);
+        assert_eq!(defs.as_array().unwrap().len(), 8);
     }
 
     #[test]

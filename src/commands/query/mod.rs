@@ -108,12 +108,19 @@ async fn run_search(args: SearchArgs) -> anyhow::Result<()> {
 
     let graph = KnowledgeGraph::load_from_json(&graph_json)?;
 
+    // Track source node IDs for memory enrichment.
+    let mut source_node_ids: Vec<String> = Vec::new();
+
     // Community lookup shortcut: "community N" pattern.
     let result = if let Some(comm_id) = parse_community_query(&args.question) {
         let (nodes, truncated) = community_lookup(&graph, comm_id, args.budget);
         if nodes.is_empty() {
             format!("No nodes found in community {comm_id}.")
         } else {
+            source_node_ids = nodes
+                .iter()
+                .filter_map(|&idx| graph.node_id(idx).map(|s| s.to_string()))
+                .collect();
             format_results(&graph, &nodes, truncated, args.budget)
         }
     } else {
@@ -128,6 +135,10 @@ async fn run_search(args: SearchArgs) -> anyhow::Result<()> {
                 TraversalMode::Bfs
             };
             let (nodes, truncated) = traverse(&graph, &seeds, args.budget, mode);
+            source_node_ids = nodes
+                .iter()
+                .filter_map(|&idx| graph.node_id(idx).map(|s| s.to_string()))
+                .collect();
             format_results(&graph, &nodes, truncated, args.budget)
         }
     };
@@ -135,7 +146,7 @@ async fn run_search(args: SearchArgs) -> anyhow::Result<()> {
     println!("{result}");
 
     // Save query memory.
-    save_query_memory(&args.graph_dir, &args.question, &result)?;
+    save_query_memory(&args.graph_dir, &args.question, &result, &source_node_ids)?;
 
     if args.verbose {
         println!(

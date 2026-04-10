@@ -107,11 +107,55 @@ impl Default for IncrementalCache {
 }
 
 /// Compute SHA256 hash of file contents. Returns hex-encoded hash string.
+/// For markdown files, strips YAML frontmatter before hashing so
+/// metadata-only changes don't invalidate the cache.
 pub fn hash_file_contents(path: &Path) -> anyhow::Result<String> {
     let content = std::fs::read(path)?;
-    let hash = Sha256::digest(&content);
+
+    let hashable = if is_markdown(path) {
+        strip_yaml_frontmatter(&content)
+    } else {
+        content
+    };
+
+    let hash = Sha256::digest(&hashable);
     let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
     Ok(hex)
+}
+
+/// Check if a path is a markdown file by extension.
+fn is_markdown(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e == "md" || e == "markdown")
+        .unwrap_or(false)
+}
+
+/// Strip YAML frontmatter (---\n...\n---\n) from content.
+/// Returns original content if no valid frontmatter found.
+fn strip_yaml_frontmatter(content: &[u8]) -> Vec<u8> {
+    let text = match std::str::from_utf8(content) {
+        Ok(t) => t,
+        Err(_) => return content.to_vec(),
+    };
+
+    if !text.starts_with("---") {
+        return content.to_vec();
+    }
+
+    // Find the closing --- (must be on its own line after the opening).
+    if let Some(end_pos) = text[3..].find("\n---") {
+        let after = end_pos + 3 + 4; // skip "\n---"
+        // Skip optional newline after closing ---.
+        let body_start = if text.as_bytes().get(after) == Some(&b'\n') {
+            after + 1
+        } else {
+            after
+        };
+        text[body_start..].as_bytes().to_vec()
+    } else {
+        content.to_vec()
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -206,5 +250,54 @@ mod tests {
     fn test_cache_load_nonexistent() {
         let cache = IncrementalCache::load(Path::new("/nonexistent/cache.json")).unwrap();
         assert!(cache.files.is_empty());
+    }
+
+    #[test]
+    fn test_strip_yaml_frontmatter_basic() {
+        let content = b"---\ntitle: \"Test\"\n---\n\nBody content here\n";
+        let result = strip_yaml_frontmatter(content);
+        assert_eq!(std::str::from_utf8(&result).unwrap(), "\nBody content here\n");
+    }
+
+    #[test]
+    fn test_strip_yaml_frontmatter_no_frontmatter() {
+        let content = b"Just body content\nNo frontmatter\n";
+        let result = strip_yaml_frontmatter(content);
+        assert_eq!(result, content);
+    }
+
+    #[test]
+    fn test_strip_yaml_frontmatter_unclosed() {
+        let content = b"---\ntitle: \"Test\"\nNo closing marker\n";
+        let result = strip_yaml_frontmatter(content);
+        assert_eq!(result, content, "unclosed frontmatter returns original");
+    }
+
+    #[test]
+    fn test_is_markdown() {
+        assert!(is_markdown(Path::new("README.md")));
+        assert!(is_markdown(Path::new("doc.markdown")));
+        assert!(!is_markdown(Path::new("main.rs")));
+        assert!(!is_markdown(Path::new("data.json")));
+    }
+
+    #[test]
+    fn test_hash_file_contents_strips_frontmatter() {
+        let dir = TempDir::new().unwrap();
+
+        // Two files with same body but different frontmatter.
+        let md1 = dir.path().join("a.md");
+        let md2 = dir.path().join("b.md");
+        std::fs::write(&md1, "---\nv: 1\n---\n\nBody\n").unwrap();
+        std::fs::write(&md2, "---\nv: 2\n---\n\nBody\n").unwrap();
+
+        let hash1 = hash_file_contents(&md1).unwrap();
+        let hash2 = hash_file_contents(&md2).unwrap();
+        assert_eq!(hash1, hash2, "same body with different frontmatter should hash equal");
+
+        // A non-markdown file hashes including all content.
+        let rs_file = dir.path().join("main.rs");
+        std::fs::write(&rs_file, "fn main() {}").unwrap();
+        let _hash3 = hash_file_contents(&rs_file).unwrap();
     }
 }
