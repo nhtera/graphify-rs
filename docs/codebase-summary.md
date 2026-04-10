@@ -7,7 +7,7 @@
 | Property | Value |
 |----------|-------|
 | **Test Suite** | 513 passing, 12 ignored (network/env-dependent) |
-| **Languages** | 19 via tree-sitter (26 file extensions) |
+| **Languages** | 19 via tree-sitter (26 file extensions) + video/audio (10 extensions, feature-gated) |
 | **Binary Size** | ~18MB (release) |
 | **Performance** | ~45s for 1000 files |
 | **Commands** | 8 (`build`, `add`, `query`, `report`, `watch`, `spec`, `lint`, `export`) |
@@ -155,7 +155,7 @@ Declarative wiki structure: generates community articles, god node articles, and
 ### File Discovery (`src/commands/build_discovery.rs`) ✅
 
 File traversal, classification, and filtering:
-- Supports 24 file extensions across 19 languages
+- Supports 26 file extensions across 19 languages (+ 10 video/audio extensions when `--features video` enabled)
 - Smart filtering (node_modules, .git, venv, __pycache__, .env, credentials)
 - Content hashing strategy for incremental detection
 - Respects `.graphifyignore` with glob patterns
@@ -206,6 +206,25 @@ Source ingestion engine for `add` command:
 - **docx.rs**, **xlsx.rs** — Document extraction (zip + quick-xml + calamine)
 - **cache.rs** — IncrementalCache with SHA256 hashing, persistence
 - **mod.rs** — SourceKind dispatcher, public ingest API
+
+### Transcribe Module (`src/transcribe.rs` - feature-gated) 🎬
+
+Video/audio transcription for optional `--features video` support:
+
+- **mod.rs** — Public API: `transcribe_all()`, `build_whisper_prompt()`
+- **Features:**
+  - Detects video/audio files (10 extensions: `.mp4`, `.mov`, `.webm`, `.mkv`, `.avi`, `.m4v`, `.mp3`, `.wav`, `.m4a`, `.ogg`, `.flac`)
+  - Transcribes via Whisper CLI (requires `whisper` on PATH)
+  - Downloads remote videos via yt-dlp (optional, requires `yt-dlp` on PATH)
+  - Content caching with SHA256 hashing
+  - Domain-aware prompts built from god nodes
+  - Graceful error handling (skips unavailable tools)
+- **Configuration** via environment variables:
+  - `GRAPHIFY_WHISPER_MODEL` — Model size (default: `base`)
+  - `GRAPHIFY_WHISPER_PROMPT` — Custom transcription prompt
+  - `GRAPHIFY_WHISPER_LANG` — Language code (default: `en`)
+- **Integration:** Video files transcribed to temp documents, fed into LLM extraction pipeline
+- **Tests:** 5 unit tests (prompt building, URL detection, file classification)
 
 ### LLM Module (`src/llm/`) ⏳
 

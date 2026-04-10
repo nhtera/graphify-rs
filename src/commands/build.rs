@@ -111,11 +111,40 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     }
 
     // Step 1: Discover files
-    let files = discover_files(&args.path, args.follow_symlinks)?;
+    #[allow(unused_mut)]
+    let mut files = discover_files(&args.path, args.follow_symlinks)?;
     tracing::info!("Discovered {} supported files", files.len());
 
     if files.is_empty() {
         anyhow::bail!("No supported files found in {}", args.path.display());
+    }
+
+    // Step 1a: Transcribe video/audio files (if video feature enabled)
+    #[cfg(feature = "video")]
+    {
+        let video_files: Vec<std::path::PathBuf> = files
+            .iter()
+            .filter(|(path, _)| crate::transcribe::is_video_file(path))
+            .map(|(path, _)| path.clone())
+            .collect();
+
+        if !video_files.is_empty() {
+            println!("🎬 Found {} video/audio files to transcribe", video_files.len());
+            let transcripts = crate::transcribe::transcribe_all(
+                &video_files,
+                &config.output_dir,
+                config.video.model(),
+                config.video.prompt(),
+                config.video.language(),
+            );
+
+            // Remove video files from the list and add transcripts as documents.
+            files.retain(|(path, _)| !crate::transcribe::is_video_file(path));
+            for transcript in transcripts {
+                files.push((transcript, crate::graph::NodeKind::Document));
+            }
+            tracing::info!("Transcription complete, {} transcripts added", files.len());
+        }
     }
 
     // Step 1b: Corpus health warnings

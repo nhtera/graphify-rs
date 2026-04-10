@@ -20,6 +20,55 @@ pub struct GlobalConfig {
     /// LLM integration settings (optional, deferred).
     #[serde(default)]
     pub llm: LlmConfig,
+    /// Video/audio transcription settings.
+    #[serde(default)]
+    pub video: VideoConfig,
+}
+
+/// Video/audio transcription configuration.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct VideoConfig {
+    /// Whisper model name (default: "base").
+    pub whisper_model: Option<String>,
+    /// Domain-aware prompt for Whisper transcription.
+    pub whisper_prompt: Option<String>,
+    /// Language hint for Whisper (e.g., "en", "ja").
+    pub whisper_language: Option<String>,
+}
+
+impl VideoConfig {
+    /// Whisper model: config > GRAPHIFY_WHISPER_MODEL env > "base".
+    pub fn model(&self) -> &str {
+        if let Some(ref m) = self.whisper_model {
+            return m.as_str();
+        }
+        if let Ok(m) = std::env::var("GRAPHIFY_WHISPER_MODEL") {
+            return Box::leak(m.into_boxed_str());
+        }
+        "base"
+    }
+
+    /// Whisper prompt: config > GRAPHIFY_WHISPER_PROMPT env > None.
+    pub fn prompt(&self) -> Option<&str> {
+        if let Some(ref p) = self.whisper_prompt {
+            return Some(p.as_str());
+        }
+        if let Ok(p) = std::env::var("GRAPHIFY_WHISPER_PROMPT") {
+            return Some(Box::leak(p.into_boxed_str()));
+        }
+        None
+    }
+
+    /// Language hint: config > GRAPHIFY_WHISPER_LANG env > None.
+    pub fn language(&self) -> Option<&str> {
+        if let Some(ref l) = self.whisper_language {
+            return Some(l.as_str());
+        }
+        if let Ok(l) = std::env::var("GRAPHIFY_WHISPER_LANG") {
+            return Some(Box::leak(l.into_boxed_str()));
+        }
+        None
+    }
 }
 
 /// LLM integration configuration.
@@ -126,6 +175,7 @@ impl Default for GlobalConfig {
             verbose: false,
             log_level: "info".to_string(),
             llm: LlmConfig::default(),
+            video: VideoConfig::default(),
         }
     }
 }

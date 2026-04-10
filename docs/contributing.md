@@ -9,6 +9,8 @@ Thank you for your interest in contributing! This guide will help you set up you
 - **Optional:** 
   - `cargo-watch` for development (`cargo install cargo-watch`)
   - `cargo-criterion` for benchmarking
+  - `yt-dlp` for video/audio feature (`pip install yt-dlp`)
+  - `whisper` for transcription (`pip install openai-whisper` or `brew install openai-whisper`)
 
 ## Getting Started
 
@@ -47,7 +49,43 @@ cargo watch -x test
 
 # Run specific test with output
 cargo test test_name -- --nocapture
+
+# Build with video/audio support
+cargo build --features video
 ```
+
+### 4. Feature Flags
+
+graphify-rs supports optional feature flags for extended functionality:
+
+#### Video/Audio Transcription
+
+Enable local video and audio file transcription:
+
+```bash
+# Build with video support
+cargo build --features video
+
+# Test with video feature enabled
+cargo test --lib --features video
+```
+
+**Requirements:**
+- `whisper` — Installed via `pip install openai-whisper` (required for transcription)
+- `yt-dlp` — Installed via `pip install yt-dlp` (optional, for downloading remote videos)
+
+**Configuration:**
+- `GRAPHIFY_WHISPER_MODEL` — Model size: `tiny`, `base`, `small`, `medium`, `large` (default: `base`)
+- `GRAPHIFY_WHISPER_PROMPT` — Optional domain-specific hint for transcription
+- `GRAPHIFY_WHISPER_LANG` — Language code (default: `en`, e.g., `es`, `fr`, `de`)
+
+**Usage:**
+```bash
+# Transcribe videos in a project (requires --features video)
+GRAPHIFY_WHISPER_MODEL=small graphify-rs build . --features video
+```
+
+Without the binaries installed, the feature builds but videos are logged as skipped with helpful error messages.
 
 ## Development Workflow
 

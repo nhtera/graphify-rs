@@ -24,6 +24,7 @@ Changed Files ────────────────→ 3. Parsing (Pa
                                ├─ Tree-sitter AST extraction
                                ├─ Comments, signatures, definitions
                                └─ Support: 19 languages (Rust, Python, TS/JS, Go, Java, C, C++, Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, Kotlin, Julia)
+                                   + Video/audio via Whisper (when `--features video`)
     ↓
 Extracted Entities ───────────→ 4. Graph Construction
 (Code artifacts,                ├─ Add nodes (Code, Document, Paper, Image)
@@ -171,10 +172,18 @@ User Input: graphify-rs build [PATH] [OPTIONS]
                 ├─ Skip unchanged (mtime + hash match)
                 └─ Output: Vec<path> to process
                      │
+                     ├─→ Step 2B: VIDEO TRANSCRIPTION (if `--features video`) 🎬
+                     │   ├─ Filter video/audio files
+                     │   ├─ Download remote videos (yt-dlp, optional)
+                     │   ├─ Transcribe to text via Whisper CLI
+                     │   ├─ Cache transcriptions (SHA256)
+                     │   └─ Output: Temp text files + original video metadata
+                     │
                      └─→ Step 3: PARALLEL PARSING
                         ├─ Spawn worker threads (Rayon)
                         ├─ Tree-sitter parse each file
                         ├─ Extract: comments, functions, classes, imports
+                        ├─ For transcribed videos: treat as Document nodes
                         └─ Output: Vec<ParsedFile>
                              │
                              └─→ Step 4: GRAPH CONSTRUCTION
@@ -204,10 +213,10 @@ User Input: graphify-rs build [PATH] [OPTIONS]
 ### LLM Integration Flow
 
 ```
-INPUT: KnowledgeGraph with parser edges + non-code files
+INPUT: KnowledgeGraph with parser edges + non-code files (including transcribed videos)
 
 1. FILE FILTERING
-   └─ Process non-code files only (.md, .txt, .rst)
+   └─ Process non-code files only (.md, .txt, .rst, transcribed .txt from video)
    └─ Skip images (SVG unsupported by Claude vision)
    └─ Respect api_key configuration (graceful skip if missing)
 
@@ -225,6 +234,7 @@ INPUT: KnowledgeGraph with parser edges + non-code files
 3. PROMPT GENERATION
    ├─ System prompt: domain awareness + output format
    ├─ User prompt: document content (truncated at 100K chars)
+   ├─ For videos: Optional domain hint from `build_whisper_prompt()` in transcription step
    └─ JSON response format for structured extraction
 
 4. API CALL (Anthropic or OpenAI)
@@ -246,6 +256,7 @@ INPUT: KnowledgeGraph with parser edges + non-code files
    ├─ Add semantic nodes to graph
    ├─ Create edges with LLM-extracted relationships
    ├─ Avoid duplicates by node name matching
+   ├─ For videos: metadata tracks original video file + transcription model used
    └─ Output: Enriched KnowledgeGraph
 
 ERROR HANDLING:
@@ -253,7 +264,8 @@ ERROR HANDLING:
 ├─ 429/5xx → Retry with backoff, continue on failure
 ├─ Truncation → Warn, process first 100K chars
 ├─ Parse errors → Log, continue with valid extractions
-└─ SVG images → Skip with info log
+├─ SVG images → Skip with info log
+└─ Video transcription failures → Skip video, continue with other files
 ```
 
 ### LLM API (`src/llm/mod.rs`)

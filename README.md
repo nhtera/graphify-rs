@@ -37,8 +37,11 @@ Files → AST parse (local) → LLM extract (optional) → Graph → Cluster →
 | **Documents** | `.md` `.txt` `.rst` `.adoc` `.org` `.docx` `.xlsx` | LLM semantic extraction |
 | **Papers** | `.pdf` | LLM semantic extraction |
 | **Images** | `.png` `.jpg` `.jpeg` `.gif` `.svg` `.webp` | LLM vision extraction |
+| **Video/Audio** | `.mp4` `.mov` `.webm` `.mkv` `.avi` `.m4v` `.mp3` `.wav` `.m4a` `.ogg` `.flac` | Whisper transcription (feature-gated, requires `--features video`) |
 
 19 languages have dedicated tree-sitter parsers. Shell scripts (`.sh`, `.bash`, `.zsh`) and Vue/Svelte (`.vue`, `.svelte`) are classified as code but use generic extraction.
+
+Video/audio support is optional and requires the `video` feature flag: `cargo build --features video`. Transcriptions are converted to text documents and processed via LLM semantic extraction.
 
 ## What You Get
 
