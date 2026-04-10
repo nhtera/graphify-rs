@@ -1,0 +1,2398 @@
+{
+  "directed": true,
+  "nodes": [
+    {
+      "id": "validator_py",
+      "label": "validator.py",
+      "kind": "code",
+      "source_file": "validator.py",
+      "source_location": null,
+      "community": 11,
+      "metadata": {}
+    },
+    {
+      "id": "architecture_md",
+      "label": "architecture.md",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 41,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py",
+      "label": "processor.py",
+      "kind": "code",
+      "source_file": "processor.py",
+      "source_location": null,
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py",
+      "label": "parser.py",
+      "kind": "code",
+      "source_file": "parser.py",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "api_py",
+      "label": "api.py",
+      "kind": "code",
+      "source_file": "api.py",
+      "source_location": null,
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py",
+      "label": "storage.py",
+      "kind": "code",
+      "source_file": "storage.py",
+      "source_location": null,
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "notes_md",
+      "label": "notes.md",
+      "kind": "document",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 42,
+      "metadata": {}
+    },
+    {
+      "id": "validator_py_validate_document",
+      "label": "validate_document",
+      "kind": "code",
+      "source_file": "validator_py",
+      "source_location": "L17",
+      "community": 40,
+      "metadata": {}
+    },
+    {
+      "id": "validator_py_check_required_fields",
+      "label": "check_required_fields",
+      "kind": "code",
+      "source_file": "validator_py",
+      "source_location": "L25",
+      "community": 37,
+      "metadata": {}
+    },
+    {
+      "id": "validator_py_check_format",
+      "label": "check_format",
+      "kind": "code",
+      "source_file": "validator_py",
+      "source_location": "L32",
+      "community": 36,
+      "metadata": {}
+    },
+    {
+      "id": "validator_py_normalize_fields",
+      "label": "normalize_fields",
+      "kind": "code",
+      "source_file": "validator_py",
+      "source_location": "L39",
+      "community": 38,
+      "metadata": {}
+    },
+    {
+      "id": "validator_py_validate_batch",
+      "label": "validate_batch",
+      "kind": "code",
+      "source_file": "validator_py",
+      "source_location": "L52",
+      "community": 39,
+      "metadata": {}
+    },
+    {
+      "id": "validator_py_validationerror",
+      "label": "ValidationError",
+      "kind": "code",
+      "source_file": "validator_py",
+      "source_location": "L13",
+      "community": 11,
+      "metadata": {}
+    },
+    {
+      "id": "validator_py_validate_document_docstring",
+      "label": "Run all validation checks on a parsed document. Raises ValidationError on failure.",
+      "kind": "rationale",
+      "source_file": "validator_py",
+      "source_location": "L18",
+      "community": 40,
+      "metadata": {}
+    },
+    {
+      "id": "validator_py_check_required_fields_docstring",
+      "label": "Raise if any required field is missing.",
+      "kind": "rationale",
+      "source_file": "validator_py",
+      "source_location": "L26",
+      "community": 37,
+      "metadata": {}
+    },
+    {
+      "id": "validator_py_check_format_docstring",
+      "label": "Raise if the format is not in the allowed list.",
+      "kind": "rationale",
+      "source_file": "validator_py",
+      "source_location": "L33",
+      "community": 36,
+      "metadata": {}
+    },
+    {
+      "id": "validator_py_normalize_fields_docstring",
+      "label": "Clean up text fields using the processor.",
+      "kind": "rationale",
+      "source_file": "validator_py",
+      "source_location": "L40",
+      "community": 38,
+      "metadata": {}
+    },
+    {
+      "id": "validator_py_validate_batch_docstring",
+      "label": "Validate a list of documents. Returns (valid_docs, errors).",
+      "kind": "rationale",
+      "source_file": "validator_py",
+      "source_location": "L53",
+      "community": 39,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py_normalize_text",
+      "label": "normalize_text",
+      "kind": "code",
+      "source_file": "processor_py",
+      "source_location": "L12",
+      "community": 26,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py_extract_keywords",
+      "label": "extract_keywords",
+      "kind": "code",
+      "source_file": "processor_py",
+      "source_location": "L20",
+      "community": 24,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py_enrich_document",
+      "label": "enrich_document",
+      "kind": "code",
+      "source_file": "processor_py",
+      "source_location": "L32",
+      "community": 23,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py_find_cross_references",
+      "label": "find_cross_references",
+      "kind": "code",
+      "source_file": "processor_py",
+      "source_location": "L44",
+      "community": 25,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py_process_and_save",
+      "label": "process_and_save",
+      "kind": "code",
+      "source_file": "processor_py",
+      "source_location": "L57",
+      "community": 27,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py_reprocess_all",
+      "label": "reprocess_all",
+      "kind": "code",
+      "source_file": "processor_py",
+      "source_location": "L64",
+      "community": 28,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py_normalize_text_docstring",
+      "label": "Lowercase, strip extra whitespace, remove control characters.",
+      "kind": "rationale",
+      "source_file": "processor_py",
+      "source_location": "L13",
+      "community": 26,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py_extract_keywords_docstring",
+      "label": "Pull non-stopword tokens from text, deduplicated.",
+      "kind": "rationale",
+      "source_file": "processor_py",
+      "source_location": "L21",
+      "community": 24,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py_enrich_document_docstring",
+      "label": "Add keyword index and cross-references to a validated document.",
+      "kind": "rationale",
+      "source_file": "processor_py",
+      "source_location": "L33",
+      "community": 23,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py_find_cross_references_docstring",
+      "label": "Look up the index and return IDs of related documents by keyword overlap.",
+      "kind": "rationale",
+      "source_file": "processor_py",
+      "source_location": "L45",
+      "community": 25,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py_process_and_save_docstring",
+      "label": "Enrich a validated document and persist it. Returns the record ID.",
+      "kind": "rationale",
+      "source_file": "processor_py",
+      "source_location": "L58",
+      "community": 27,
+      "metadata": {}
+    },
+    {
+      "id": "processor_py_reprocess_all_docstring",
+      "label": "Re-enrich all records in the index. Returns count of records updated.",
+      "kind": "rationale",
+      "source_file": "processor_py",
+      "source_location": "L65",
+      "community": 28,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py_parse_file",
+      "label": "parse_file",
+      "kind": "code",
+      "source_file": "parser_py",
+      "source_location": "L12",
+      "community": 19,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py_parse_markdown",
+      "label": "parse_markdown",
+      "kind": "code",
+      "source_file": "parser_py",
+      "source_location": "L29",
+      "community": 21,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py_parse_json",
+      "label": "parse_json",
+      "kind": "code",
+      "source_file": "parser_py",
+      "source_location": "L49",
+      "community": 20,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py_parse_plaintext",
+      "label": "parse_plaintext",
+      "kind": "code",
+      "source_file": "parser_py",
+      "source_location": "L56",
+      "community": 22,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py_parse_and_save",
+      "label": "parse_and_save",
+      "kind": "code",
+      "source_file": "parser_py",
+      "source_location": "L62",
+      "community": 18,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py_batch_parse",
+      "label": "batch_parse",
+      "kind": "code",
+      "source_file": "parser_py",
+      "source_location": "L70",
+      "community": 17,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py_parse_file_docstring",
+      "label": "Read a file from disk and return a structured document.",
+      "kind": "rationale",
+      "source_file": "parser_py",
+      "source_location": "L13",
+      "community": 19,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py_parse_markdown_docstring",
+      "label": "Extract title, sections, and links from markdown.",
+      "kind": "rationale",
+      "source_file": "parser_py",
+      "source_location": "L30",
+      "community": 21,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py_parse_json_docstring",
+      "label": "Parse a JSON document into a structured dict.",
+      "kind": "rationale",
+      "source_file": "parser_py",
+      "source_location": "L50",
+      "community": 20,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py_parse_plaintext_docstring",
+      "label": "Split plaintext into paragraphs.",
+      "kind": "rationale",
+      "source_file": "parser_py",
+      "source_location": "L57",
+      "community": 22,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py_parse_and_save_docstring",
+      "label": "Full pipeline: parse, validate, save. Returns the saved record ID.",
+      "kind": "rationale",
+      "source_file": "parser_py",
+      "source_location": "L63",
+      "community": 18,
+      "metadata": {}
+    },
+    {
+      "id": "parser_py_batch_parse_docstring",
+      "label": "Parse a list of files and return their record IDs.",
+      "kind": "rationale",
+      "source_file": "parser_py",
+      "source_location": "L71",
+      "community": 17,
+      "metadata": {}
+    },
+    {
+      "id": "api_py_handle_upload",
+      "label": "handle_upload",
+      "kind": "code",
+      "source_file": "api_py",
+      "source_location": "L11",
+      "community": 16,
+      "metadata": {}
+    },
+    {
+      "id": "api_py_handle_get",
+      "label": "handle_get",
+      "kind": "code",
+      "source_file": "api_py",
+      "source_location": "L27",
+      "community": 13,
+      "metadata": {}
+    },
+    {
+      "id": "api_py_handle_delete",
+      "label": "handle_delete",
+      "kind": "code",
+      "source_file": "api_py",
+      "source_location": "L35",
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "api_py_handle_list",
+      "label": "handle_list",
+      "kind": "code",
+      "source_file": "api_py",
+      "source_location": "L43",
+      "community": 14,
+      "metadata": {}
+    },
+    {
+      "id": "api_py_handle_search",
+      "label": "handle_search",
+      "kind": "code",
+      "source_file": "api_py",
+      "source_location": "L48",
+      "community": 15,
+      "metadata": {}
+    },
+    {
+      "id": "api_py_handle_enrich",
+      "label": "handle_enrich",
+      "kind": "code",
+      "source_file": "api_py",
+      "source_location": "L67",
+      "community": 12,
+      "metadata": {}
+    },
+    {
+      "id": "api_py_handle_upload_docstring",
+      "label": "Accept a list of file paths, run the full pipeline on each,\n    and return a summary of what succeeded and what failed.",
+      "kind": "rationale",
+      "source_file": "api_py",
+      "source_location": "L12",
+      "community": 16,
+      "metadata": {}
+    },
+    {
+      "id": "api_py_handle_get_docstring",
+      "label": "Fetch a document by ID and return it.",
+      "kind": "rationale",
+      "source_file": "api_py",
+      "source_location": "L28",
+      "community": 13,
+      "metadata": {}
+    },
+    {
+      "id": "api_py_handle_delete_docstring",
+      "label": "Delete a document by ID.",
+      "kind": "rationale",
+      "source_file": "api_py",
+      "source_location": "L36",
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "api_py_handle_list_docstring",
+      "label": "List all document IDs in storage.",
+      "kind": "rationale",
+      "source_file": "api_py",
+      "source_location": "L44",
+      "community": 14,
+      "metadata": {}
+    },
+    {
+      "id": "api_py_handle_search_docstring",
+      "label": "Simple keyword search over the index.\n    Returns documents whose keyword list overlaps with the query terms.",
+      "kind": "rationale",
+      "source_file": "api_py",
+      "source_location": "L49",
+      "community": 15,
+      "metadata": {}
+    },
+    {
+      "id": "api_py_handle_enrich_docstring",
+      "label": "Re-enrich a document to pick up new cross-references.",
+      "kind": "rationale",
+      "source_file": "api_py",
+      "source_location": "L68",
+      "community": 12,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py__ensure_storage",
+      "label": "_ensure_storage",
+      "kind": "code",
+      "source_file": "storage_py",
+      "source_location": "L14",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_load_index",
+      "label": "load_index",
+      "kind": "code",
+      "source_file": "storage_py",
+      "source_location": "L20",
+      "community": 31,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_save_index",
+      "label": "save_index",
+      "kind": "code",
+      "source_file": "storage_py",
+      "source_location": "L26",
+      "community": 33,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_save_parsed",
+      "label": "save_parsed",
+      "kind": "code",
+      "source_file": "storage_py",
+      "source_location": "L32",
+      "community": 34,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_save_processed",
+      "label": "save_processed",
+      "kind": "code",
+      "source_file": "storage_py",
+      "source_location": "L49",
+      "community": 35,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_load_record",
+      "label": "load_record",
+      "kind": "code",
+      "source_file": "storage_py",
+      "source_location": "L65",
+      "community": 32,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_delete_record",
+      "label": "delete_record",
+      "kind": "code",
+      "source_file": "storage_py",
+      "source_location": "L74",
+      "community": 29,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_list_records",
+      "label": "list_records",
+      "kind": "code",
+      "source_file": "storage_py",
+      "source_location": "L87",
+      "community": 30,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_load_index_docstring",
+      "label": "Load the full document index from disk.",
+      "kind": "rationale",
+      "source_file": "storage_py",
+      "source_location": "L21",
+      "community": 31,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_save_index_docstring",
+      "label": "Persist the index to disk.",
+      "kind": "rationale",
+      "source_file": "storage_py",
+      "source_location": "L27",
+      "community": 33,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_save_parsed_docstring",
+      "label": "Write a parsed document to storage. Returns the assigned record ID.",
+      "kind": "rationale",
+      "source_file": "storage_py",
+      "source_location": "L33",
+      "community": 34,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_save_processed_docstring",
+      "label": "Write an enriched document to storage, updating the index with keywords.",
+      "kind": "rationale",
+      "source_file": "storage_py",
+      "source_location": "L50",
+      "community": 35,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_load_record_docstring",
+      "label": "Fetch a single document by ID.",
+      "kind": "rationale",
+      "source_file": "storage_py",
+      "source_location": "L66",
+      "community": 32,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_delete_record_docstring",
+      "label": "Remove a document and its index entry. Returns True if it existed.",
+      "kind": "rationale",
+      "source_file": "storage_py",
+      "source_location": "L75",
+      "community": 29,
+      "metadata": {}
+    },
+    {
+      "id": "storage_py_list_records_docstring",
+      "label": "Return all record IDs currently in storage.",
+      "kind": "rationale",
+      "source_file": "storage_py",
+      "source_location": "L88",
+      "community": 30,
+      "metadata": {}
+    },
+    {
+      "id": "document_pipeline",
+      "label": "Document Pipeline",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "parsing_stage",
+      "label": "Parsing Stage",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "validation_stage",
+      "label": "Validation Stage",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 10,
+      "metadata": {}
+    },
+    {
+      "id": "processing_stage",
+      "label": "Processing Stage",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 10,
+      "metadata": {}
+    },
+    {
+      "id": "storage_stage",
+      "label": "Storage Stage",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 10,
+      "metadata": {}
+    },
+    {
+      "id": "parse_file",
+      "label": "parse_file function",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "validate_document",
+      "label": "validate_document function",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "normalize_text",
+      "label": "normalize_text function",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 11,
+      "metadata": {}
+    },
+    {
+      "id": "extract_keywords",
+      "label": "extract_keywords function",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "find_cross_references",
+      "label": "find_cross_references function",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "enrich_document",
+      "label": "enrich_document function",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "load_index",
+      "label": "load_index function",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "save_parsed",
+      "label": "save_parsed function",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "save_processed",
+      "label": "save_processed function",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "load_record",
+      "label": "load_record function",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "delete_record",
+      "label": "delete_record function",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "list_records",
+      "label": "list_records function",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "flat_json_index",
+      "label": "Flat JSON Index",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "cross_reference_detection",
+      "label": "Cross-Reference Detection",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "keyword_overlap_threshold",
+      "label": "Keyword Overlap Threshold (3)",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "markdown_format",
+      "label": "Markdown Format",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "json_format",
+      "label": "JSON Format",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "plaintext_format",
+      "label": "Plaintext Format",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "tfidf",
+      "label": "TF-IDF",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "embedding_similarity",
+      "label": "Embedding Similarity",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "sqlite",
+      "label": "SQLite",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "http_api",
+      "label": "HTTP API",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "keyword_extraction",
+      "label": "Keyword Extraction",
+      "kind": "document",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 9,
+      "metadata": {}
+    },
+    {
+      "id": "stopword_stripping",
+      "label": "Stopword Stripping",
+      "kind": "document",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 9,
+      "metadata": {}
+    },
+    {
+      "id": "tf_idf",
+      "label": "TF-IDF",
+      "kind": "document",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 9,
+      "metadata": {}
+    },
+    {
+      "id": "embedding_based_similarity",
+      "label": "Embedding-Based Similarity",
+      "kind": "document",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 8,
+      "metadata": {}
+    },
+    {
+      "id": "sentence_transformer",
+      "label": "Sentence Transformer",
+      "kind": "code",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 8,
+      "metadata": {}
+    },
+    {
+      "id": "nearest_neighbor_search",
+      "label": "Nearest-Neighbor Search",
+      "kind": "document",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 8,
+      "metadata": {}
+    },
+    {
+      "id": "cross_reference_graph",
+      "label": "Cross-Reference Graph",
+      "kind": "document",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "flat_file_storage",
+      "label": "Flat File Storage",
+      "kind": "code",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "api_layer",
+      "label": "API Layer (api.py)",
+      "kind": "code",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "parser",
+      "label": "Parser (parser.py)",
+      "kind": "code",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "validator",
+      "label": "Validator",
+      "kind": "code",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "processor",
+      "label": "Processor",
+      "kind": "code",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "storage",
+      "label": "Storage Module",
+      "kind": "code",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "parse_and_save",
+      "label": "parse_and_save",
+      "kind": "code",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "repository_pattern",
+      "label": "Repository Pattern",
+      "kind": "document",
+      "source_file": "notes.md",
+      "source_location": null,
+      "community": 1,
+      "metadata": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "validator_py",
+      "target": "validator_py_validate_document",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "validator_py",
+      "source_location": null
+    },
+    {
+      "source": "validator_py",
+      "target": "validator_py_check_required_fields",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "validator_py",
+      "source_location": null
+    },
+    {
+      "source": "validator_py",
+      "target": "validator_py_check_format",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "validator_py",
+      "source_location": null
+    },
+    {
+      "source": "validator_py",
+      "target": "validator_py_normalize_fields",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "validator_py",
+      "source_location": null
+    },
+    {
+      "source": "validator_py",
+      "target": "validator_py_validate_batch",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "validator_py",
+      "source_location": null
+    },
+    {
+      "source": "validator_py",
+      "target": "validator_py_validationerror",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "validator_py",
+      "source_location": null
+    },
+    {
+      "source": "validator_py_validate_document_docstring",
+      "target": "validator_py_validate_document",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "validator_py",
+      "source_location": "L18"
+    },
+    {
+      "source": "validator_py_check_required_fields_docstring",
+      "target": "validator_py_check_required_fields",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "validator_py",
+      "source_location": "L26"
+    },
+    {
+      "source": "validator_py_check_format_docstring",
+      "target": "validator_py_check_format",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "validator_py",
+      "source_location": "L33"
+    },
+    {
+      "source": "validator_py_normalize_fields_docstring",
+      "target": "validator_py_normalize_fields",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "validator_py",
+      "source_location": "L40"
+    },
+    {
+      "source": "validator_py_validate_batch_docstring",
+      "target": "validator_py_validate_batch",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "validator_py",
+      "source_location": "L53"
+    },
+    {
+      "source": "processor_py",
+      "target": "processor_py_normalize_text",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_py",
+      "source_location": null
+    },
+    {
+      "source": "processor_py",
+      "target": "processor_py_extract_keywords",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_py",
+      "source_location": null
+    },
+    {
+      "source": "processor_py",
+      "target": "processor_py_enrich_document",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_py",
+      "source_location": null
+    },
+    {
+      "source": "processor_py",
+      "target": "processor_py_find_cross_references",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_py",
+      "source_location": null
+    },
+    {
+      "source": "processor_py",
+      "target": "processor_py_process_and_save",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_py",
+      "source_location": null
+    },
+    {
+      "source": "processor_py",
+      "target": "processor_py_reprocess_all",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_py",
+      "source_location": null
+    },
+    {
+      "source": "processor_py_normalize_text_docstring",
+      "target": "processor_py_normalize_text",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_py",
+      "source_location": "L13"
+    },
+    {
+      "source": "processor_py_extract_keywords_docstring",
+      "target": "processor_py_extract_keywords",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_py",
+      "source_location": "L21"
+    },
+    {
+      "source": "processor_py_enrich_document_docstring",
+      "target": "processor_py_enrich_document",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_py",
+      "source_location": "L33"
+    },
+    {
+      "source": "processor_py_find_cross_references_docstring",
+      "target": "processor_py_find_cross_references",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_py",
+      "source_location": "L45"
+    },
+    {
+      "source": "processor_py_process_and_save_docstring",
+      "target": "processor_py_process_and_save",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_py",
+      "source_location": "L58"
+    },
+    {
+      "source": "processor_py_reprocess_all_docstring",
+      "target": "processor_py_reprocess_all",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_py",
+      "source_location": "L65"
+    },
+    {
+      "source": "parser_py",
+      "target": "parser_py_parse_file",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "parser_py",
+      "source_location": null
+    },
+    {
+      "source": "parser_py",
+      "target": "parser_py_parse_markdown",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "parser_py",
+      "source_location": null
+    },
+    {
+      "source": "parser_py",
+      "target": "parser_py_parse_json",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "parser_py",
+      "source_location": null
+    },
+    {
+      "source": "parser_py",
+      "target": "parser_py_parse_plaintext",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "parser_py",
+      "source_location": null
+    },
+    {
+      "source": "parser_py",
+      "target": "parser_py_parse_and_save",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "parser_py",
+      "source_location": null
+    },
+    {
+      "source": "parser_py",
+      "target": "parser_py_batch_parse",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "parser_py",
+      "source_location": null
+    },
+    {
+      "source": "parser_py_parse_file_docstring",
+      "target": "parser_py_parse_file",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "parser_py",
+      "source_location": "L13"
+    },
+    {
+      "source": "parser_py_parse_markdown_docstring",
+      "target": "parser_py_parse_markdown",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "parser_py",
+      "source_location": "L30"
+    },
+    {
+      "source": "parser_py_parse_json_docstring",
+      "target": "parser_py_parse_json",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "parser_py",
+      "source_location": "L50"
+    },
+    {
+      "source": "parser_py_parse_plaintext_docstring",
+      "target": "parser_py_parse_plaintext",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "parser_py",
+      "source_location": "L57"
+    },
+    {
+      "source": "parser_py_parse_and_save_docstring",
+      "target": "parser_py_parse_and_save",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "parser_py",
+      "source_location": "L63"
+    },
+    {
+      "source": "parser_py_batch_parse_docstring",
+      "target": "parser_py_batch_parse",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "parser_py",
+      "source_location": "L71"
+    },
+    {
+      "source": "api_py",
+      "target": "api_py_handle_upload",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "api_py",
+      "source_location": null
+    },
+    {
+      "source": "api_py",
+      "target": "api_py_handle_get",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "api_py",
+      "source_location": null
+    },
+    {
+      "source": "api_py",
+      "target": "api_py_handle_delete",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "api_py",
+      "source_location": null
+    },
+    {
+      "source": "api_py",
+      "target": "api_py_handle_list",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "api_py",
+      "source_location": null
+    },
+    {
+      "source": "api_py",
+      "target": "api_py_handle_search",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "api_py",
+      "source_location": null
+    },
+    {
+      "source": "api_py",
+      "target": "api_py_handle_enrich",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "api_py",
+      "source_location": null
+    },
+    {
+      "source": "api_py_handle_upload_docstring",
+      "target": "api_py_handle_upload",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "api_py",
+      "source_location": "L12"
+    },
+    {
+      "source": "api_py_handle_get_docstring",
+      "target": "api_py_handle_get",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "api_py",
+      "source_location": "L28"
+    },
+    {
+      "source": "api_py_handle_delete_docstring",
+      "target": "api_py_handle_delete",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "api_py",
+      "source_location": "L36"
+    },
+    {
+      "source": "api_py_handle_list_docstring",
+      "target": "api_py_handle_list",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "api_py",
+      "source_location": "L44"
+    },
+    {
+      "source": "api_py_handle_search_docstring",
+      "target": "api_py_handle_search",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "api_py",
+      "source_location": "L49"
+    },
+    {
+      "source": "api_py_handle_enrich_docstring",
+      "target": "api_py_handle_enrich",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "api_py",
+      "source_location": "L68"
+    },
+    {
+      "source": "storage_py",
+      "target": "storage_py__ensure_storage",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "storage_py_load_index",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "storage_py_save_index",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "storage_py_save_parsed",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "storage_py_save_processed",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "storage_py_load_record",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "storage_py_delete_record",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "storage_py_list_records",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": null
+    },
+    {
+      "source": "storage_py_load_index_docstring",
+      "target": "storage_py_load_index",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": "L21"
+    },
+    {
+      "source": "storage_py_save_index_docstring",
+      "target": "storage_py_save_index",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": "L27"
+    },
+    {
+      "source": "storage_py_save_parsed_docstring",
+      "target": "storage_py_save_parsed",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": "L33"
+    },
+    {
+      "source": "storage_py_save_processed_docstring",
+      "target": "storage_py_save_processed",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": "L50"
+    },
+    {
+      "source": "storage_py_load_record_docstring",
+      "target": "storage_py_load_record",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": "L66"
+    },
+    {
+      "source": "storage_py_delete_record_docstring",
+      "target": "storage_py_delete_record",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": "L75"
+    },
+    {
+      "source": "storage_py_list_records_docstring",
+      "target": "storage_py_list_records",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "storage_py",
+      "source_location": "L88"
+    },
+    {
+      "source": "parsing_stage",
+      "target": "validation_stage",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "validation_stage",
+      "target": "processing_stage",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "processing_stage",
+      "target": "storage_stage",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "parser_py",
+      "target": "parsing_stage",
+      "kind": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "validator_py",
+      "target": "validation_stage",
+      "kind": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "processor_py",
+      "target": "processing_stage",
+      "kind": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "storage_stage",
+      "kind": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "parser_py",
+      "target": "parse_file",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "parser_py",
+      "target": "validate_document",
+      "kind": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "parser_py",
+      "target": "save_parsed",
+      "kind": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "validator_py",
+      "target": "validate_document",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "validator_py",
+      "target": "normalize_text",
+      "kind": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "processor_py",
+      "target": "extract_keywords",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "processor_py",
+      "target": "find_cross_references",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "processor_py",
+      "target": "enrich_document",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "processor_py",
+      "target": "load_index",
+      "kind": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "processor_py",
+      "target": "save_processed",
+      "kind": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "load_index",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "save_parsed",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "save_processed",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "load_record",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "delete_record",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "list_records",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "storage_py",
+      "target": "flat_json_index",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "api_py",
+      "target": "http_api",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "api_py",
+      "target": "parser_py",
+      "kind": "depends_on",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "api_py",
+      "target": "validator_py",
+      "kind": "depends_on",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "api_py",
+      "target": "processor_py",
+      "kind": "depends_on",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "api_py",
+      "target": "storage_py",
+      "kind": "depends_on",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "normalize_text",
+      "target": "processor_py",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "cross_reference_detection",
+      "target": "keyword_overlap_threshold",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "cross_reference_detection",
+      "target": "tfidf",
+      "kind": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "weight": 0.8,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "cross_reference_detection",
+      "target": "embedding_similarity",
+      "kind": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "weight": 0.8,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "find_cross_references",
+      "target": "cross_reference_detection",
+      "kind": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "flat_json_index",
+      "target": "sqlite",
+      "kind": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.75,
+      "weight": 0.75,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "parsing_stage",
+      "target": "markdown_format",
+      "kind": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "parsing_stage",
+      "target": "json_format",
+      "kind": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "parsing_stage",
+      "target": "plaintext_format",
+      "kind": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "enrich_document",
+      "target": "extract_keywords",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "enrich_document",
+      "target": "find_cross_references",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "keyword_extraction",
+      "target": "stopword_stripping",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "tf_idf",
+      "target": "keyword_extraction",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "embedding_based_similarity",
+      "target": "sentence_transformer",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "embedding_based_similarity",
+      "target": "nearest_neighbor_search",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "embedding_based_similarity",
+      "target": "keyword_extraction",
+      "kind": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "cross_reference_detection",
+      "target": "keyword_extraction",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "cross_reference_detection",
+      "target": "cross_reference_graph",
+      "kind": "defines",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "save_processed",
+      "target": "flat_file_storage",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "sqlite",
+      "target": "flat_file_storage",
+      "kind": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "weight": 0.8,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "api_layer",
+      "target": "parser",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "api_layer",
+      "target": "validator",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "api_layer",
+      "target": "processor",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "api_layer",
+      "target": "storage",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "parse_and_save",
+      "target": "validate_document",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "parse_and_save",
+      "target": "save_parsed",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "parse_and_save",
+      "target": "parser",
+      "kind": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "parser",
+      "target": "storage",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "validator",
+      "target": "storage",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "processor",
+      "target": "storage",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "repository_pattern",
+      "target": "storage",
+      "kind": "rationale_for",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "document_pipeline",
+      "target": "parser",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "document_pipeline",
+      "target": "validator",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "document_pipeline",
+      "target": "processor",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "notes.md",
+      "source_location": null
+    },
+    {
+      "source": "document_pipeline",
+      "target": "storage",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "notes.md",
+      "source_location": null
+    }
+  ],
+  "hyperedges": [
+    {
+      "id": "pipeline_stages",
+      "label": "Linear Document Pipeline Stages",
+      "node_ids": [
+        "parsing_stage",
+        "validation_stage",
+        "processing_stage",
+        "storage_stage"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95
+    },
+    {
+      "id": "storage_interface",
+      "label": "Storage Module Interface Functions",
+      "node_ids": [
+        "storage_py",
+        "load_index",
+        "save_parsed",
+        "save_processed",
+        "load_record",
+        "delete_record",
+        "list_records",
+        "flat_json_index"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95
+    },
+    {
+      "id": "parser_module",
+      "label": "Parser Module Components",
+      "node_ids": [
+        "parser_py",
+        "parse_file",
+        "markdown_format",
+        "json_format",
+        "plaintext_format"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9
+    },
+    {
+      "id": "processor_module",
+      "label": "Processor Module Components",
+      "node_ids": [
+        "processor_py",
+        "extract_keywords",
+        "find_cross_references",
+        "enrich_document",
+        "cross_reference_detection"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9
+    },
+    {
+      "id": "api_orchestration",
+      "label": "API Orchestration of Pipeline Modules",
+      "node_ids": [
+        "api_py",
+        "parser_py",
+        "validator_py",
+        "processor_py",
+        "storage_py"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9
+    },
+    {
+      "id": "keyword_extraction_approaches",
+      "label": "Keyword Extraction Approaches",
+      "node_ids": [
+        "keyword_extraction",
+        "stopword_stripping",
+        "tf_idf",
+        "embedding_based_similarity"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9
+    },
+    {
+      "id": "api_handler_dependencies",
+      "label": "API Handler Core Dependencies",
+      "node_ids": [
+        "api_layer",
+        "parser",
+        "validator",
+        "processor",
+        "storage"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95
+    },
+    {
+      "id": "parse_and_save_flow",
+      "label": "parse_and_save Transaction Flow",
+      "node_ids": [
+        "parse_and_save",
+        "validate_document",
+        "save_parsed",
+        "parser"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9
+    },
+    {
+      "id": "storage_backend_options",
+      "label": "Storage Backend Options",
+      "node_ids": [
+        "flat_file_storage",
+        "sqlite",
+        "save_processed",
+        "storage"
+      ],
+      "confidence": "INFERRED",
+      "confidence_score": 0.85
+    },
+    {
+      "id": "document_pipeline_core",
+      "label": "Document Pipeline Core Modules",
+      "node_ids": [
+        "document_pipeline",
+        "parser",
+        "validator",
+        "processor",
+        "storage",
+        "api_layer"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9
+    }
+  ]
+}

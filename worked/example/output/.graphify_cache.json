@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "files": {
+    "storage.py": {
+      "sha256": "9e09000bbd45fd29597f361e5d97fd09a90ad0c096b5964e3bbf1c228a9cd117",
+      "node_id": "storage_py",
+      "nodes": [
+        "storage_py"
+      ],
+      "edges": []
+    },
+    "architecture.md": {
+      "sha256": "06f9feee49de1a1eaed8035d10bfab37c59258e0a7a278d2b49b9a2ec3d1e3de",
+      "node_id": "architecture_md",
+      "nodes": [
+        "architecture_md"
+      ],
+      "edges": []
+    },
+    "notes.md": {
+      "sha256": "561d654b583810f9bc323182ff93bc6623a38d7de5c9b91237dac5eb392eff2e",
+      "node_id": "notes_md",
+      "nodes": [
+        "notes_md"
+      ],
+      "edges": []
+    },
+    "validator.py": {
+      "sha256": "8c44ccbe304c14fe588787119be01e2c010fb14646a25735589fbf81865dd10b",
+      "node_id": "validator_py",
+      "nodes": [
+        "validator_py"
+      ],
+      "edges": []
+    },
+    "processor.py": {
+      "sha256": "7c0c583706de396b0558057b9208b67636645ef58b08d1aa7af7b5462bef915d",
+      "node_id": "processor_py",
+      "nodes": [
+        "processor_py"
+      ],
+      "edges": []
+    },
+    "parser.py": {
+      "sha256": "4ed58c63485a679365cfd0721ad35ec81b25b3c2d5b0f754b209675a72d3f6a1",
+      "node_id": "parser_py",
+      "nodes": [
+        "parser_py"
+      ],
+      "edges": []
+    },
+    "api.py": {
+      "sha256": "117983be7975d7ac1124bf1ee043e51ce74efbd462becfefa41ed95126f07bcb",
+      "node_id": "api_py",
+      "nodes": [
+        "api_py"
+      ],
+      "edges": []
+    }
+  }
+}

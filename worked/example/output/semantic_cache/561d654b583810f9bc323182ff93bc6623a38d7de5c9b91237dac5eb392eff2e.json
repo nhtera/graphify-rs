@@ -1,0 +1,83 @@
+{
+  "entities": [
+    {"id": "keyword_extraction", "label": "Keyword Extraction", "kind": "concept"},
+    {"id": "stopword_stripping", "label": "Stopword Stripping", "kind": "concept"},
+    {"id": "tf_idf", "label": "TF-IDF", "kind": "concept"},
+    {"id": "embedding_based_similarity", "label": "Embedding-Based Similarity", "kind": "concept"},
+    {"id": "sentence_transformer", "label": "Sentence Transformer", "kind": "tool"},
+    {"id": "nearest_neighbor_search", "label": "Nearest-Neighbor Search", "kind": "concept"},
+    {"id": "cross_reference_detection", "label": "Cross-Reference Detection", "kind": "concept"},
+    {"id": "cross_reference_graph", "label": "Cross-Reference Graph", "kind": "concept"},
+    {"id": "flat_file_storage", "label": "Flat File Storage", "kind": "component"},
+    {"id": "sqlite", "label": "SQLite", "kind": "tool"},
+    {"id": "save_processed", "label": "save_processed", "kind": "component"},
+    {"id": "api_layer", "label": "API Layer (api.py)", "kind": "component"},
+    {"id": "parser", "label": "Parser (parser.py)", "kind": "component"},
+    {"id": "validator", "label": "Validator", "kind": "component"},
+    {"id": "processor", "label": "Processor", "kind": "component"},
+    {"id": "storage", "label": "Storage Module", "kind": "component"},
+    {"id": "parse_and_save", "label": "parse_and_save", "kind": "component"},
+    {"id": "validate_document", "label": "validate_document", "kind": "component"},
+    {"id": "save_parsed", "label": "save_parsed", "kind": "component"},
+    {"id": "repository_pattern", "label": "Repository Pattern", "kind": "concept"},
+    {"id": "document_pipeline", "label": "Document Pipeline", "kind": "concept"}
+  ],
+  "relationships": [
+    {"source": "keyword_extraction", "target": "stopword_stripping", "relation": "depends_on", "confidence": 0.95},
+    {"source": "tf_idf", "target": "keyword_extraction", "relation": "rationale_for", "confidence": 0.9},
+    {"source": "embedding_based_similarity", "target": "sentence_transformer", "relation": "depends_on", "confidence": 0.95},
+    {"source": "embedding_based_similarity", "target": "nearest_neighbor_search", "relation": "depends_on", "confidence": 0.95},
+    {"source": "embedding_based_similarity", "target": "keyword_extraction", "relation": "conceptually_related_to", "confidence": 0.85},
+    {"source": "cross_reference_detection", "target": "keyword_extraction", "relation": "depends_on", "confidence": 0.9},
+    {"source": "cross_reference_detection", "target": "cross_reference_graph", "relation": "defines", "confidence": 0.85},
+    {"source": "save_processed", "target": "flat_file_storage", "relation": "depends_on", "confidence": 0.9},
+    {"source": "sqlite", "target": "flat_file_storage", "relation": "conceptually_related_to", "confidence": 0.8},
+    {"source": "api_layer", "target": "parser", "relation": "depends_on", "confidence": 0.95},
+    {"source": "api_layer", "target": "validator", "relation": "depends_on", "confidence": 0.95},
+    {"source": "api_layer", "target": "processor", "relation": "depends_on", "confidence": 0.95},
+    {"source": "api_layer", "target": "storage", "relation": "depends_on", "confidence": 0.95},
+    {"source": "parse_and_save", "target": "validate_document", "relation": "depends_on", "confidence": 0.95},
+    {"source": "parse_and_save", "target": "save_parsed", "relation": "depends_on", "confidence": 0.95},
+    {"source": "parse_and_save", "target": "parser", "relation": "references", "confidence": 0.9},
+    {"source": "parser", "target": "storage", "relation": "depends_on", "confidence": 0.9},
+    {"source": "validator", "target": "storage", "relation": "depends_on", "confidence": 0.9},
+    {"source": "processor", "target": "storage", "relation": "depends_on", "confidence": 0.9},
+    {"source": "repository_pattern", "target": "storage", "relation": "rationale_for", "confidence": 0.85},
+    {"source": "document_pipeline", "target": "parser", "relation": "depends_on", "confidence": 0.9},
+    {"source": "document_pipeline", "target": "validator", "relation": "depends_on", "confidence": 0.9},
+    {"source": "document_pipeline", "target": "processor", "relation": "depends_on", "confidence": 0.9},
+    {"source": "document_pipeline", "target": "storage", "relation": "depends_on", "confidence": 0.9}
+  ],
+  "hyperedges": [
+    {
+      "id": "keyword_extraction_approaches",
+      "label": "Keyword Extraction Approaches",
+      "nodes": ["keyword_extraction", "stopword_stripping", "tf_idf", "embedding_based_similarity"],
+      "confidence": 0.9
+    },
+    {
+      "id": "api_handler_dependencies",
+      "label": "API Handler Core Dependencies",
+      "nodes": ["api_layer", "parser", "validator", "processor", "storage"],
+      "confidence": 0.95
+    },
+    {
+      "id": "parse_and_save_flow",
+      "label": "parse_and_save Transaction Flow",
+      "nodes": ["parse_and_save", "validate_document", "save_parsed", "parser"],
+      "confidence": 0.9
+    },
+    {
+      "id": "storage_backend_options",
+      "label": "Storage Backend Options",
+      "nodes": ["flat_file_storage", "sqlite", "save_processed", "storage"],
+      "confidence": 0.85
+    },
+    {
+      "id": "document_pipeline_core",
+      "label": "Document Pipeline Core Modules",
+      "nodes": ["document_pipeline", "parser", "validator", "processor", "storage", "api_layer"],
+      "confidence": 0.9
+    }
+  ]
+}
