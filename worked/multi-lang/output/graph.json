@@ -1,0 +1,1265 @@
+{
+  "directed": true,
+  "nodes": [
+    {
+      "id": "server_py",
+      "label": "server.py",
+      "kind": "code",
+      "source_file": "server.py",
+      "source_location": null,
+      "community": 12,
+      "metadata": {}
+    },
+    {
+      "id": "architecture_md",
+      "label": "architecture.md",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 14,
+      "metadata": {}
+    },
+    {
+      "id": "lib_rs",
+      "label": "lib.rs",
+      "kind": "code",
+      "source_file": "lib.rs",
+      "source_location": null,
+      "community": 10,
+      "metadata": {}
+    },
+    {
+      "id": "utils_go",
+      "label": "utils.go",
+      "kind": "code",
+      "source_file": "utils.go",
+      "source_location": null,
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "client_ts",
+      "label": "client.ts",
+      "kind": "code",
+      "source_file": "client.ts",
+      "source_location": null,
+      "community": 9,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_create_server",
+      "label": "create_server",
+      "kind": "code",
+      "source_file": "server_py",
+      "source_location": "L49",
+      "community": 12,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_userservice",
+      "label": "UserService",
+      "kind": "code",
+      "source_file": "server_py",
+      "source_location": "L5",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_userservice___init__",
+      "label": "__init__",
+      "kind": "code",
+      "source_file": "server_py",
+      "source_location": "L8",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_userservice_get_user",
+      "label": "get_user",
+      "kind": "code",
+      "source_file": "server_py",
+      "source_location": "L12",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_userservice_create_user",
+      "label": "create_user",
+      "kind": "code",
+      "source_file": "server_py",
+      "source_location": "L17",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_userservice__fetch_from_db",
+      "label": "_fetch_from_db",
+      "kind": "code",
+      "source_file": "server_py",
+      "source_location": "L22",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_apiserver",
+      "label": "ApiServer",
+      "kind": "code",
+      "source_file": "server_py",
+      "source_location": "L26",
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_apiserver___init__",
+      "label": "__init__",
+      "kind": "code",
+      "source_file": "server_py",
+      "source_location": "L29",
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_apiserver_handle_request",
+      "label": "handle_request",
+      "kind": "code",
+      "source_file": "server_py",
+      "source_location": "L34",
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_apiserver_start",
+      "label": "start",
+      "kind": "code",
+      "source_file": "server_py",
+      "source_location": "L45",
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_userservice_docstring",
+      "label": "Manages user CRUD operations via the core library.",
+      "kind": "rationale",
+      "source_file": "server_py",
+      "source_location": "L6",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_apiserver_docstring",
+      "label": "REST API server exposing user management endpoints.",
+      "kind": "rationale",
+      "source_file": "server_py",
+      "source_location": "L27",
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "lib_rs_normalize",
+      "label": "normalize",
+      "kind": "code",
+      "source_file": "lib_rs",
+      "source_location": "L50",
+      "community": 10,
+      "metadata": {}
+    },
+    {
+      "id": "lib_rs_hash_value",
+      "label": "hash_value",
+      "kind": "code",
+      "source_file": "lib_rs",
+      "source_location": "L54",
+      "community": 10,
+      "metadata": {}
+    },
+    {
+      "id": "lib_rs_validator",
+      "label": "Validator",
+      "kind": "code",
+      "source_file": "lib_rs",
+      "source_location": "L5",
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "lib_rs_validator_new",
+      "label": "new",
+      "kind": "code",
+      "source_file": "lib_rs",
+      "source_location": "L16",
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "lib_rs_validator_add_rule",
+      "label": "add_rule",
+      "kind": "code",
+      "source_file": "lib_rs",
+      "source_location": "L22",
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "lib_rs_validator_validate",
+      "label": "validate",
+      "kind": "code",
+      "source_file": "lib_rs",
+      "source_location": "L26",
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "utils_go_newlogger",
+      "label": "NewLogger",
+      "kind": "code",
+      "source_file": "utils_go",
+      "source_location": "L17",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "utils_go_newmetricscollector",
+      "label": "NewMetricsCollector",
+      "kind": "code",
+      "source_file": "utils_go",
+      "source_location": "L39",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "utils_go_healthcheck",
+      "label": "HealthCheck",
+      "kind": "code",
+      "source_file": "utils_go",
+      "source_location": "L61",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "utils_go_*logger_info",
+      "label": "Info",
+      "kind": "code",
+      "source_file": "utils_go",
+      "source_location": "L22",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "utils_go_*logger_error",
+      "label": "Error",
+      "kind": "code",
+      "source_file": "utils_go",
+      "source_location": "L27",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "utils_go_*metricscollector_increment",
+      "label": "Increment",
+      "kind": "code",
+      "source_file": "utils_go",
+      "source_location": "L47",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "utils_go_*metricscollector_recordtiming",
+      "label": "RecordTiming",
+      "kind": "code",
+      "source_file": "utils_go",
+      "source_location": "L54",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "utils_go_logger",
+      "label": "Logger",
+      "kind": "code",
+      "source_file": "utils_go",
+      "source_location": "L11",
+      "community": 13,
+      "metadata": {}
+    },
+    {
+      "id": "utils_go_metricscollector",
+      "label": "MetricsCollector",
+      "kind": "code",
+      "source_file": "utils_go",
+      "source_location": "L32",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "client_ts_buildheaders",
+      "label": "buildHeaders",
+      "kind": "code",
+      "source_file": "client_ts",
+      "source_location": "L46",
+      "community": 9,
+      "metadata": {}
+    },
+    {
+      "id": "client_ts_apiclient",
+      "label": "ApiClient",
+      "kind": "code",
+      "source_file": "client_ts",
+      "source_location": "L15",
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "client_ts_apiclient_constructor",
+      "label": "constructor",
+      "kind": "code",
+      "source_file": "client_ts",
+      "source_location": "L19",
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "client_ts_apiclient_getuser",
+      "label": "getUser",
+      "kind": "code",
+      "source_file": "client_ts",
+      "source_location": "L24",
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "client_ts_apiclient_createuser",
+      "label": "createUser",
+      "kind": "code",
+      "source_file": "client_ts",
+      "source_location": "L29",
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "client_ts_apiclient_settoken",
+      "label": "setToken",
+      "kind": "code",
+      "source_file": "client_ts",
+      "source_location": "L35",
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "client_ts_apiclient_request",
+      "label": "request",
+      "kind": "code",
+      "source_file": "client_ts",
+      "source_location": "L39",
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "client_ts_user",
+      "label": "User",
+      "kind": "code",
+      "source_file": "client_ts",
+      "source_location": "L4",
+      "community": 11,
+      "metadata": {}
+    },
+    {
+      "id": "client_ts_apiresponse",
+      "label": "ApiResponse",
+      "kind": "code",
+      "source_file": "client_ts",
+      "source_location": "L10",
+      "community": 9,
+      "metadata": {}
+    },
+    {
+      "id": "server_py_rationale_l1",
+      "label": "NOTE: Backend API server — handles user requests and coordinates with Rust core",
+      "kind": "rationale",
+      "source_file": "server_py",
+      "source_location": "L1",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "lib_rs_rationale_l1",
+      "label": "NOTE: Core processing library — shared validation and transform logic",
+      "kind": "rationale",
+      "source_file": "lib_rs",
+      "source_location": "L1",
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "utils_go_rationale_l1",
+      "label": "NOTE: Utility functions — logging, metrics collection, and health checks",
+      "kind": "rationale",
+      "source_file": "utils_go",
+      "source_location": "L1",
+      "community": 13,
+      "metadata": {}
+    },
+    {
+      "id": "client_ts_rationale_l1",
+      "label": "NOTE: Frontend API client — communicates with Python backend server",
+      "kind": "rationale",
+      "source_file": "client_ts",
+      "source_location": "L1",
+      "community": 11,
+      "metadata": {}
+    },
+    {
+      "id": "python_backend",
+      "label": "Python Backend (server.py)",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "typescript_frontend",
+      "label": "TypeScript Frontend (client.ts)",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "rust_core_library",
+      "label": "Rust Core Library (lib.rs)",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 8,
+      "metadata": {}
+    },
+    {
+      "id": "go_utilities",
+      "label": "Go Utilities (utils.go)",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "user_service",
+      "label": "UserService",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "api_server",
+      "label": "ApiServer",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "api_client",
+      "label": "ApiClient",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "validator",
+      "label": "Validator",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 8,
+      "metadata": {}
+    },
+    {
+      "id": "logger",
+      "label": "Logger",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "metrics_collector",
+      "label": "MetricsCollector",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "health_check",
+      "label": "HealthCheck()",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "postgresql",
+      "label": "PostgreSQL",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "in_memory_cache",
+      "label": "In-Memory Cache",
+      "kind": "code",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "bearer_token_auth",
+      "label": "Bearer Token Authentication",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "cache_aside_pattern",
+      "label": "Cache-Aside Pattern",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "event_driven_updates",
+      "label": "Event-Driven Updates",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "shared_validation",
+      "label": "Shared Validation",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 8,
+      "metadata": {}
+    },
+    {
+      "id": "centralized_logging",
+      "label": "Centralized Logging",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "polyglot_microservice_architecture",
+      "label": "Polyglot Microservice Architecture",
+      "kind": "document",
+      "source_file": "architecture.md",
+      "source_location": null,
+      "community": 8,
+      "metadata": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "server_py",
+      "target": "server_py_create_server",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": null
+    },
+    {
+      "source": "server_py",
+      "target": "server_py_userservice",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": null
+    },
+    {
+      "source": "server_py_userservice",
+      "target": "server_py_userservice___init__",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": null
+    },
+    {
+      "source": "server_py_userservice",
+      "target": "server_py_userservice_get_user",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": null
+    },
+    {
+      "source": "server_py_userservice",
+      "target": "server_py_userservice_create_user",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": null
+    },
+    {
+      "source": "server_py_userservice",
+      "target": "server_py_userservice__fetch_from_db",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": null
+    },
+    {
+      "source": "server_py",
+      "target": "server_py_apiserver",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": null
+    },
+    {
+      "source": "server_py_apiserver",
+      "target": "server_py_apiserver___init__",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": null
+    },
+    {
+      "source": "server_py_apiserver",
+      "target": "server_py_apiserver_handle_request",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": null
+    },
+    {
+      "source": "server_py_apiserver",
+      "target": "server_py_apiserver_start",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": null
+    },
+    {
+      "source": "server_py_userservice_docstring",
+      "target": "server_py_userservice",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": "L6"
+    },
+    {
+      "source": "server_py_apiserver_docstring",
+      "target": "server_py_apiserver",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": "L27"
+    },
+    {
+      "source": "lib_rs",
+      "target": "lib_rs_normalize",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "lib_rs",
+      "source_location": null
+    },
+    {
+      "source": "lib_rs",
+      "target": "lib_rs_hash_value",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "lib_rs",
+      "source_location": null
+    },
+    {
+      "source": "lib_rs",
+      "target": "lib_rs_validator",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "lib_rs",
+      "source_location": null
+    },
+    {
+      "source": "lib_rs_validator",
+      "target": "lib_rs_validator_new",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "lib_rs",
+      "source_location": null
+    },
+    {
+      "source": "lib_rs_validator",
+      "target": "lib_rs_validator_add_rule",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "lib_rs",
+      "source_location": null
+    },
+    {
+      "source": "lib_rs_validator",
+      "target": "lib_rs_validator_validate",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "lib_rs",
+      "source_location": null
+    },
+    {
+      "source": "utils_go",
+      "target": "utils_go_newlogger",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "utils_go",
+      "source_location": null
+    },
+    {
+      "source": "utils_go",
+      "target": "utils_go_newmetricscollector",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "utils_go",
+      "source_location": null
+    },
+    {
+      "source": "utils_go",
+      "target": "utils_go_healthcheck",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "utils_go",
+      "source_location": null
+    },
+    {
+      "source": "utils_go",
+      "target": "utils_go_*logger_info",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "utils_go",
+      "source_location": null
+    },
+    {
+      "source": "utils_go",
+      "target": "utils_go_*logger_error",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "utils_go",
+      "source_location": null
+    },
+    {
+      "source": "utils_go",
+      "target": "utils_go_*metricscollector_increment",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "utils_go",
+      "source_location": null
+    },
+    {
+      "source": "utils_go",
+      "target": "utils_go_*metricscollector_recordtiming",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "utils_go",
+      "source_location": null
+    },
+    {
+      "source": "utils_go",
+      "target": "utils_go_logger",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "utils_go",
+      "source_location": null
+    },
+    {
+      "source": "utils_go",
+      "target": "utils_go_metricscollector",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "utils_go",
+      "source_location": null
+    },
+    {
+      "source": "client_ts",
+      "target": "client_ts_buildheaders",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "client_ts",
+      "source_location": null
+    },
+    {
+      "source": "client_ts",
+      "target": "client_ts_apiclient",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "client_ts",
+      "source_location": null
+    },
+    {
+      "source": "client_ts_apiclient",
+      "target": "client_ts_apiclient_constructor",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "client_ts",
+      "source_location": null
+    },
+    {
+      "source": "client_ts_apiclient",
+      "target": "client_ts_apiclient_getuser",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "client_ts",
+      "source_location": null
+    },
+    {
+      "source": "client_ts_apiclient",
+      "target": "client_ts_apiclient_createuser",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "client_ts",
+      "source_location": null
+    },
+    {
+      "source": "client_ts_apiclient",
+      "target": "client_ts_apiclient_settoken",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "client_ts",
+      "source_location": null
+    },
+    {
+      "source": "client_ts_apiclient",
+      "target": "client_ts_apiclient_request",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "client_ts",
+      "source_location": null
+    },
+    {
+      "source": "client_ts",
+      "target": "client_ts_user",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "client_ts",
+      "source_location": null
+    },
+    {
+      "source": "client_ts",
+      "target": "client_ts_apiresponse",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "client_ts",
+      "source_location": null
+    },
+    {
+      "source": "server_py_rationale_l1",
+      "target": "server_py_userservice",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "server_py",
+      "source_location": "L1"
+    },
+    {
+      "source": "lib_rs_rationale_l1",
+      "target": "lib_rs_validator",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "lib_rs",
+      "source_location": "L1"
+    },
+    {
+      "source": "utils_go_rationale_l1",
+      "target": "utils_go_logger",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "utils_go",
+      "source_location": "L1"
+    },
+    {
+      "source": "client_ts_rationale_l1",
+      "target": "client_ts_user",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "client_ts",
+      "source_location": "L1"
+    },
+    {
+      "source": "python_backend",
+      "target": "user_service",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "python_backend",
+      "target": "api_server",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "python_backend",
+      "target": "postgresql",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "python_backend",
+      "target": "in_memory_cache",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "python_backend",
+      "target": "rust_core_library",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "typescript_frontend",
+      "target": "api_client",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "typescript_frontend",
+      "target": "python_backend",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "api_client",
+      "target": "bearer_token_auth",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "typescript_frontend",
+      "target": "event_driven_updates",
+      "kind": "rationale_for",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "rust_core_library",
+      "target": "validator",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "rust_core_library",
+      "target": "shared_validation",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "go_utilities",
+      "target": "logger",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "go_utilities",
+      "target": "metrics_collector",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "go_utilities",
+      "target": "health_check",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "go_utilities",
+      "target": "centralized_logging",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "go_utilities",
+      "target": "python_backend",
+      "kind": "shares_data_with",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "in_memory_cache",
+      "target": "cache_aside_pattern",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "in_memory_cache",
+      "target": "postgresql",
+      "kind": "depends_on",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "rust_core_library",
+      "target": "go_utilities",
+      "kind": "shares_data_with",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "polyglot_microservice_architecture",
+      "target": "python_backend",
+      "kind": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "polyglot_microservice_architecture",
+      "target": "typescript_frontend",
+      "kind": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "polyglot_microservice_architecture",
+      "target": "rust_core_library",
+      "kind": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    },
+    {
+      "source": "polyglot_microservice_architecture",
+      "target": "go_utilities",
+      "kind": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "architecture.md",
+      "source_location": null
+    }
+  ],
+  "hyperedges": [
+    {
+      "id": "data_flow_pipeline",
+      "label": "Request Data Flow Pipeline",
+      "node_ids": [
+        "typescript_frontend",
+        "python_backend",
+        "validator",
+        "postgresql",
+        "logger",
+        "metrics_collector"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9
+    },
+    {
+      "id": "validation_subsystem",
+      "label": "Shared Validation Subsystem",
+      "node_ids": [
+        "rust_core_library",
+        "validator",
+        "python_backend",
+        "go_utilities"
+      ],
+      "confidence": "INFERRED",
+      "confidence_score": 0.85
+    },
+    {
+      "id": "observability_subsystem",
+      "label": "Observability and Monitoring Subsystem",
+      "node_ids": [
+        "logger",
+        "metrics_collector",
+        "health_check",
+        "go_utilities"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9
+    },
+    {
+      "id": "polyglot_architecture_components",
+      "label": "Polyglot Microservice Architecture Components",
+      "node_ids": [
+        "python_backend",
+        "typescript_frontend",
+        "rust_core_library",
+        "go_utilities"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95
+    }
+  ]
+}

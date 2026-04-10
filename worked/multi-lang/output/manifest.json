@@ -1,0 +1,36 @@
+{
+  "file_count": 5,
+  "files": [
+    {
+      "hash": "400e7d124ae3693dd07027a571d1e842c8c8b326e2a5e02cd19f65d46fb0f3a2",
+      "kind": "Code",
+      "path": "server.py",
+      "word_count": 183
+    },
+    {
+      "hash": "5a65ad32fba12a26eee2af2d61f8226403741187acd1c43c07817b33139abb7a",
+      "kind": "Document",
+      "path": "architecture.md",
+      "word_count": 217
+    },
+    {
+      "hash": "53f3d7a5f7a6eecaee365c5c933098c70cd5963b8804eb55da6bf08d0844cbe5",
+      "kind": "Code",
+      "path": "lib.rs",
+      "word_count": 168
+    },
+    {
+      "hash": "617ff235f4e2ff83a70543ce975991027dfb2cc906cc403c54364048de931f5d",
+      "kind": "Code",
+      "path": "utils.go",
+      "word_count": 201
+    },
+    {
+      "hash": "86f82da9c58f28374e0d6efe236781a961ff571c9c0db77dc532245dc9c3083f",
+      "kind": "Code",
+      "path": "client.ts",
+      "word_count": 173
+    }
+  ],
+  "version": 1
+}

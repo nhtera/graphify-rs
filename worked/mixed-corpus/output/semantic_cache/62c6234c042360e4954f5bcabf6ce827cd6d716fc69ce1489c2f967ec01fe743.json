@@ -1,0 +1,64 @@
+{
+  "entities": [
+    {"id": "pipeline_architecture", "label": "Pipeline Architecture", "kind": "concept"},
+    {"id": "stage", "label": "Stage", "kind": "component"},
+    {"id": "composability", "label": "Composability", "kind": "concept"},
+    {"id": "error_isolation", "label": "Error Isolation", "kind": "concept"},
+    {"id": "testability", "label": "Testability", "kind": "concept"},
+    {"id": "record_hashmap", "label": "Record as HashMap<String, Value>", "kind": "definition"},
+    {"id": "continue_on_error_flag", "label": "Continue-on-Error Flag", "kind": "component"},
+    {"id": "validation_stage", "label": "Validation Stage", "kind": "component"},
+    {"id": "enrichment_stage", "label": "Enrichment Stage", "kind": "component"},
+    {"id": "pipeline_error", "label": "PipelineError", "kind": "component"},
+    {"id": "monitoring_dashboard", "label": "Real-time Monitoring Dashboard", "kind": "tool"},
+    {"id": "error_reports", "label": "Post-processing Error Reports", "kind": "concept"},
+    {"id": "retry_logic", "label": "Retry Logic", "kind": "concept"},
+    {"id": "batch_processing", "label": "Batch Processing", "kind": "concept"},
+    {"id": "parallel_stage_execution", "label": "Parallel Stage Execution", "kind": "concept"},
+    {"id": "streaming_mode", "label": "Streaming Mode", "kind": "concept"},
+    {"id": "checkpoint_resume", "label": "Checkpoint/Resume", "kind": "concept"}
+  ],
+  "relationships": [
+    {"source": "pipeline_architecture", "target": "composability", "relation": "rationale_for", "confidence": 0.95},
+    {"source": "pipeline_architecture", "target": "error_isolation", "relation": "rationale_for", "confidence": 0.95},
+    {"source": "pipeline_architecture", "target": "testability", "relation": "rationale_for", "confidence": 0.95},
+    {"source": "stage", "target": "continue_on_error_flag", "relation": "defines", "confidence": 0.95},
+    {"source": "validation_stage", "target": "continue_on_error_flag", "relation": "depends_on", "confidence": 0.9},
+    {"source": "enrichment_stage", "target": "continue_on_error_flag", "relation": "depends_on", "confidence": 0.9},
+    {"source": "pipeline_error", "target": "monitoring_dashboard", "relation": "shares_data_with", "confidence": 0.9},
+    {"source": "pipeline_error", "target": "error_reports", "relation": "shares_data_with", "confidence": 0.9},
+    {"source": "pipeline_error", "target": "retry_logic", "relation": "shares_data_with", "confidence": 0.9},
+    {"source": "stage", "target": "pipeline_architecture", "relation": "participates_in", "confidence": 0.95},
+    {"source": "record_hashmap", "target": "stage", "relation": "depends_on", "confidence": 0.85},
+    {"source": "batch_processing", "target": "pipeline_architecture", "relation": "conceptually_related_to", "confidence": 0.8},
+    {"source": "parallel_stage_execution", "target": "stage", "relation": "conceptually_related_to", "confidence": 0.85},
+    {"source": "validation_stage", "target": "error_isolation", "relation": "rationale_for", "confidence": 0.85},
+    {"source": "enrichment_stage", "target": "error_isolation", "relation": "rationale_for", "confidence": 0.8}
+  ],
+  "hyperedges": [
+    {
+      "id": "pipeline_design_benefits",
+      "label": "Pipeline Architecture Design Benefits",
+      "nodes": ["pipeline_architecture", "composability", "error_isolation", "testability"],
+      "confidence": 0.95
+    },
+    {
+      "id": "error_handling_subsystem",
+      "label": "Error Handling Subsystem",
+      "nodes": ["pipeline_error", "monitoring_dashboard", "error_reports", "retry_logic", "continue_on_error_flag"],
+      "confidence": 0.9
+    },
+    {
+      "id": "stage_types_and_flag",
+      "label": "Stage Types and Continue-on-Error Behavior",
+      "nodes": ["stage", "validation_stage", "enrichment_stage", "continue_on_error_flag"],
+      "confidence": 0.92
+    },
+    {
+      "id": "future_work_features",
+      "label": "Future Work Features",
+      "nodes": ["parallel_stage_execution", "streaming_mode", "checkpoint_resume"],
+      "confidence": 0.9
+    }
+  ]
+}

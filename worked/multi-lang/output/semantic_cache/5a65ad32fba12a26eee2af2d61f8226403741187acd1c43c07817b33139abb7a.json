@@ -1,0 +1,74 @@
+{
+  "entities": [
+    {"id": "python_backend", "label": "Python Backend (server.py)", "kind": "component"},
+    {"id": "typescript_frontend", "label": "TypeScript Frontend (client.ts)", "kind": "component"},
+    {"id": "rust_core_library", "label": "Rust Core Library (lib.rs)", "kind": "component"},
+    {"id": "go_utilities", "label": "Go Utilities (utils.go)", "kind": "component"},
+    {"id": "user_service", "label": "UserService", "kind": "component"},
+    {"id": "api_server", "label": "ApiServer", "kind": "component"},
+    {"id": "api_client", "label": "ApiClient", "kind": "component"},
+    {"id": "validator", "label": "Validator", "kind": "component"},
+    {"id": "logger", "label": "Logger", "kind": "component"},
+    {"id": "metrics_collector", "label": "MetricsCollector", "kind": "component"},
+    {"id": "health_check", "label": "HealthCheck()", "kind": "component"},
+    {"id": "postgresql", "label": "PostgreSQL", "kind": "component"},
+    {"id": "in_memory_cache", "label": "In-Memory Cache", "kind": "component"},
+    {"id": "bearer_token_auth", "label": "Bearer Token Authentication", "kind": "concept"},
+    {"id": "cache_aside_pattern", "label": "Cache-Aside Pattern", "kind": "concept"},
+    {"id": "event_driven_updates", "label": "Event-Driven Updates", "kind": "concept"},
+    {"id": "shared_validation", "label": "Shared Validation", "kind": "concept"},
+    {"id": "centralized_logging", "label": "Centralized Logging", "kind": "concept"},
+    {"id": "polyglot_microservice_architecture", "label": "Polyglot Microservice Architecture", "kind": "concept"}
+  ],
+  "relationships": [
+    {"source": "python_backend", "target": "user_service", "relation": "defines", "confidence": 0.95},
+    {"source": "python_backend", "target": "api_server", "relation": "defines", "confidence": 0.95},
+    {"source": "python_backend", "target": "postgresql", "relation": "depends_on", "confidence": 0.95},
+    {"source": "python_backend", "target": "in_memory_cache", "relation": "depends_on", "confidence": 0.9},
+    {"source": "python_backend", "target": "rust_core_library", "relation": "depends_on", "confidence": 0.95},
+    {"source": "typescript_frontend", "target": "api_client", "relation": "defines", "confidence": 0.95},
+    {"source": "typescript_frontend", "target": "python_backend", "relation": "depends_on", "confidence": 0.9},
+    {"source": "api_client", "target": "bearer_token_auth", "relation": "depends_on", "confidence": 0.9},
+    {"source": "typescript_frontend", "target": "event_driven_updates", "relation": "rationale_for", "confidence": 0.85},
+    {"source": "rust_core_library", "target": "validator", "relation": "defines", "confidence": 0.95},
+    {"source": "rust_core_library", "target": "shared_validation", "relation": "rationale_for", "confidence": 0.9},
+    {"source": "go_utilities", "target": "logger", "relation": "defines", "confidence": 0.95},
+    {"source": "go_utilities", "target": "metrics_collector", "relation": "defines", "confidence": 0.95},
+    {"source": "go_utilities", "target": "health_check", "relation": "defines", "confidence": 0.95},
+    {"source": "go_utilities", "target": "centralized_logging", "relation": "rationale_for", "confidence": 0.9},
+    {"source": "go_utilities", "target": "python_backend", "relation": "shares_data_with", "confidence": 0.85},
+    {"source": "in_memory_cache", "target": "cache_aside_pattern", "relation": "rationale_for", "confidence": 0.9},
+    {"source": "in_memory_cache", "target": "postgresql", "relation": "depends_on", "confidence": 0.85},
+    {"source": "rust_core_library", "target": "go_utilities", "relation": "shares_data_with", "confidence": 0.85},
+    {"source": "polyglot_microservice_architecture", "target": "python_backend", "relation": "conceptually_related_to", "confidence": 0.9},
+    {"source": "polyglot_microservice_architecture", "target": "typescript_frontend", "relation": "conceptually_related_to", "confidence": 0.9},
+    {"source": "polyglot_microservice_architecture", "target": "rust_core_library", "relation": "conceptually_related_to", "confidence": 0.9},
+    {"source": "polyglot_microservice_architecture", "target": "go_utilities", "relation": "conceptually_related_to", "confidence": 0.9}
+  ],
+  "hyperedges": [
+    {
+      "id": "data_flow_pipeline",
+      "label": "Request Data Flow Pipeline",
+      "nodes": ["typescript_frontend", "python_backend", "validator", "postgresql", "logger", "metrics_collector"],
+      "confidence": 0.9
+    },
+    {
+      "id": "validation_subsystem",
+      "label": "Shared Validation Subsystem",
+      "nodes": ["rust_core_library", "validator", "python_backend", "go_utilities"],
+      "confidence": 0.85
+    },
+    {
+      "id": "observability_subsystem",
+      "label": "Observability and Monitoring Subsystem",
+      "nodes": ["logger", "metrics_collector", "health_check", "go_utilities"],
+      "confidence": 0.9
+    },
+    {
+      "id": "polyglot_architecture_components",
+      "label": "Polyglot Microservice Architecture Components",
+      "nodes": ["python_backend", "typescript_frontend", "rust_core_library", "go_utilities"],
+      "confidence": 0.95
+    }
+  ]
+}

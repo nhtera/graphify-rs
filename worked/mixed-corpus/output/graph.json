@@ -1,0 +1,1048 @@
+{
+  "directed": true,
+  "nodes": [
+    {
+      "id": "processor_rs",
+      "label": "processor.rs",
+      "kind": "code",
+      "source_file": "processor.rs",
+      "source_location": null,
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "design_notes_md",
+      "label": "design_notes.md",
+      "kind": "document",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 18,
+      "metadata": {}
+    },
+    {
+      "id": "api_spec_md",
+      "label": "api_spec.md",
+      "kind": "document",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 16,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_rs",
+      "label": "pipeline.rs",
+      "kind": "code",
+      "source_file": "pipeline.rs",
+      "source_location": null,
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "processor_rs_record",
+      "label": "Record",
+      "kind": "code",
+      "source_file": "processor_rs",
+      "source_location": "L6",
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "processor_rs_processor",
+      "label": "Processor",
+      "kind": "code",
+      "source_file": "processor_rs",
+      "source_location": "L21",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "processor_rs_processor_new",
+      "label": "new",
+      "kind": "code",
+      "source_file": "processor_rs",
+      "source_location": "L27",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "processor_rs_processor_add_validator",
+      "label": "add_validator",
+      "kind": "code",
+      "source_file": "processor_rs",
+      "source_location": "L34",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "processor_rs_processor_add_transform",
+      "label": "add_transform",
+      "kind": "code",
+      "source_file": "processor_rs",
+      "source_location": "L38",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "processor_rs_processor_validate",
+      "label": "validate",
+      "kind": "code",
+      "source_file": "processor_rs",
+      "source_location": "L43",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "processor_rs_processor_transform",
+      "label": "transform",
+      "kind": "code",
+      "source_file": "processor_rs",
+      "source_location": "L51",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "processor_rs_processor_process_batch",
+      "label": "process_batch",
+      "kind": "code",
+      "source_file": "processor_rs",
+      "source_location": "L58",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_rs_default_pipeline",
+      "label": "default_pipeline",
+      "kind": "code",
+      "source_file": "pipeline_rs",
+      "source_location": "L93",
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_rs_stage",
+      "label": "Stage",
+      "kind": "code",
+      "source_file": "pipeline_rs",
+      "source_location": "L5",
+      "community": 12,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_rs_pipeline",
+      "label": "Pipeline",
+      "kind": "code",
+      "source_file": "pipeline_rs",
+      "source_location": "L12",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_rs_pipelineerror",
+      "label": "PipelineError",
+      "kind": "code",
+      "source_file": "pipeline_rs",
+      "source_location": "L18",
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_rs_pipelineresult",
+      "label": "PipelineResult",
+      "kind": "code",
+      "source_file": "pipeline_rs",
+      "source_location": "L69",
+      "community": 11,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_rs_pipeline_new",
+      "label": "new",
+      "kind": "code",
+      "source_file": "pipeline_rs",
+      "source_location": "L25",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_rs_pipeline_add_stage",
+      "label": "add_stage",
+      "kind": "code",
+      "source_file": "pipeline_rs",
+      "source_location": "L32",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_rs_pipeline_execute",
+      "label": "execute",
+      "kind": "code",
+      "source_file": "pipeline_rs",
+      "source_location": "L37",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_rs_pipeline_error_log",
+      "label": "error_log",
+      "kind": "code",
+      "source_file": "pipeline_rs",
+      "source_location": "L64",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_rs_pipelineresult_failed",
+      "label": "failed",
+      "kind": "code",
+      "source_file": "pipeline_rs",
+      "source_location": "L82",
+      "community": 11,
+      "metadata": {}
+    },
+    {
+      "id": "processor_rs_rationale_l1",
+      "label": "NOTE: Data processor — reads, validates, and transforms input records",
+      "kind": "rationale",
+      "source_file": "processor_rs",
+      "source_location": "L1",
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_rs_rationale_l1",
+      "label": "NOTE: Pipeline orchestrator — chains multiple processors with error handling",
+      "kind": "rationale",
+      "source_file": "pipeline_rs",
+      "source_location": "L1",
+      "community": 12,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_architecture",
+      "label": "Pipeline Architecture",
+      "kind": "document",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "stage",
+      "label": "Stage",
+      "kind": "code",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 8,
+      "metadata": {}
+    },
+    {
+      "id": "composability",
+      "label": "Composability",
+      "kind": "document",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "error_isolation",
+      "label": "Error Isolation",
+      "kind": "document",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "testability",
+      "label": "Testability",
+      "kind": "document",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "record_hashmap",
+      "label": "Record as HashMap<String, Value>",
+      "kind": "document",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 8,
+      "metadata": {}
+    },
+    {
+      "id": "continue_on_error_flag",
+      "label": "Continue-on-Error Flag",
+      "kind": "code",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "validation_stage",
+      "label": "Validation Stage",
+      "kind": "code",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "enrichment_stage",
+      "label": "Enrichment Stage",
+      "kind": "code",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline_error",
+      "label": "PipelineError",
+      "kind": "code",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "monitoring_dashboard",
+      "label": "Real-time Monitoring Dashboard",
+      "kind": "code",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "error_reports",
+      "label": "Post-processing Error Reports",
+      "kind": "document",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "retry_logic",
+      "label": "Retry Logic",
+      "kind": "document",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "batch_processing",
+      "label": "Batch Processing",
+      "kind": "document",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "parallel_stage_execution",
+      "label": "Parallel Stage Execution",
+      "kind": "document",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 8,
+      "metadata": {}
+    },
+    {
+      "id": "streaming_mode",
+      "label": "Streaming Mode",
+      "kind": "document",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 20,
+      "metadata": {}
+    },
+    {
+      "id": "checkpoint_resume",
+      "label": "Checkpoint/Resume",
+      "kind": "document",
+      "source_file": "design_notes.md",
+      "source_location": null,
+      "community": 17,
+      "metadata": {}
+    },
+    {
+      "id": "data_processing_service",
+      "label": "Data Processing Service",
+      "kind": "code",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "rest_api",
+      "label": "REST API",
+      "kind": "document",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "post_api_records",
+      "label": "POST /api/records",
+      "kind": "code",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 13,
+      "metadata": {}
+    },
+    {
+      "id": "get_api_records_id",
+      "label": "GET /api/records/:id",
+      "kind": "code",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 15,
+      "metadata": {}
+    },
+    {
+      "id": "get_api_pipelines",
+      "label": "GET /api/pipelines",
+      "kind": "code",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 10,
+      "metadata": {}
+    },
+    {
+      "id": "get_api_health",
+      "label": "GET /api/health",
+      "kind": "code",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 19,
+      "metadata": {}
+    },
+    {
+      "id": "pipeline",
+      "label": "Pipeline Configuration",
+      "kind": "document",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 10,
+      "metadata": {}
+    },
+    {
+      "id": "record",
+      "label": "Data Record",
+      "kind": "document",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 15,
+      "metadata": {}
+    },
+    {
+      "id": "bearer_token",
+      "label": "Bearer Token",
+      "kind": "document",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 9,
+      "metadata": {}
+    },
+    {
+      "id": "auth_service",
+      "label": "Auth Service",
+      "kind": "code",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 9,
+      "metadata": {}
+    },
+    {
+      "id": "rate_limit",
+      "label": "Rate Limiting",
+      "kind": "document",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 14,
+      "metadata": {}
+    },
+    {
+      "id": "error_handling",
+      "label": "Error Handling",
+      "kind": "document",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "batch_submission",
+      "label": "Batch Record Submission",
+      "kind": "document",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 13,
+      "metadata": {}
+    },
+    {
+      "id": "api_key",
+      "label": "API Key",
+      "kind": "document",
+      "source_file": "api_spec.md",
+      "source_location": null,
+      "community": 14,
+      "metadata": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "processor_rs",
+      "target": "processor_rs_record",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_rs",
+      "source_location": null
+    },
+    {
+      "source": "processor_rs",
+      "target": "processor_rs_processor",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_rs",
+      "source_location": null
+    },
+    {
+      "source": "processor_rs_processor",
+      "target": "processor_rs_processor_new",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_rs",
+      "source_location": null
+    },
+    {
+      "source": "processor_rs_processor",
+      "target": "processor_rs_processor_add_validator",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_rs",
+      "source_location": null
+    },
+    {
+      "source": "processor_rs_processor",
+      "target": "processor_rs_processor_add_transform",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_rs",
+      "source_location": null
+    },
+    {
+      "source": "processor_rs_processor",
+      "target": "processor_rs_processor_validate",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_rs",
+      "source_location": null
+    },
+    {
+      "source": "processor_rs_processor",
+      "target": "processor_rs_processor_transform",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_rs",
+      "source_location": null
+    },
+    {
+      "source": "processor_rs_processor",
+      "target": "processor_rs_processor_process_batch",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_rs",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_rs",
+      "target": "pipeline_rs_default_pipeline",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "pipeline_rs",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_rs",
+      "target": "pipeline_rs_stage",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "pipeline_rs",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_rs",
+      "target": "pipeline_rs_pipeline",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "pipeline_rs",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_rs",
+      "target": "pipeline_rs_pipelineerror",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "pipeline_rs",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_rs",
+      "target": "pipeline_rs_pipelineresult",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "pipeline_rs",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_rs_pipeline",
+      "target": "pipeline_rs_pipeline_new",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "pipeline_rs",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_rs_pipeline",
+      "target": "pipeline_rs_pipeline_add_stage",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "pipeline_rs",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_rs_pipeline",
+      "target": "pipeline_rs_pipeline_execute",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "pipeline_rs",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_rs_pipeline",
+      "target": "pipeline_rs_pipeline_error_log",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "pipeline_rs",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_rs_pipelineresult",
+      "target": "pipeline_rs_pipelineresult_failed",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "pipeline_rs",
+      "source_location": null
+    },
+    {
+      "source": "processor_rs_rationale_l1",
+      "target": "processor_rs_record",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "processor_rs",
+      "source_location": "L1"
+    },
+    {
+      "source": "pipeline_rs_rationale_l1",
+      "target": "pipeline_rs_stage",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "pipeline_rs",
+      "source_location": "L1"
+    },
+    {
+      "source": "pipeline_architecture",
+      "target": "composability",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_architecture",
+      "target": "error_isolation",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_architecture",
+      "target": "testability",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "stage",
+      "target": "continue_on_error_flag",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "validation_stage",
+      "target": "continue_on_error_flag",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "enrichment_stage",
+      "target": "continue_on_error_flag",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_error",
+      "target": "monitoring_dashboard",
+      "kind": "shares_data_with",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_error",
+      "target": "error_reports",
+      "kind": "shares_data_with",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "pipeline_error",
+      "target": "retry_logic",
+      "kind": "shares_data_with",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "stage",
+      "target": "pipeline_architecture",
+      "kind": "participates_in",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "record_hashmap",
+      "target": "stage",
+      "kind": "depends_on",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "batch_processing",
+      "target": "pipeline_architecture",
+      "kind": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "weight": 0.8,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "parallel_stage_execution",
+      "target": "stage",
+      "kind": "conceptually_related_to",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "validation_stage",
+      "target": "error_isolation",
+      "kind": "rationale_for",
+      "confidence": "INFERRED",
+      "confidence_score": 0.85,
+      "weight": 0.85,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "enrichment_stage",
+      "target": "error_isolation",
+      "kind": "rationale_for",
+      "confidence": "INFERRED",
+      "confidence_score": 0.8,
+      "weight": 0.8,
+      "source_file": "design_notes.md",
+      "source_location": null
+    },
+    {
+      "source": "data_processing_service",
+      "target": "rest_api",
+      "kind": "conceptually_related_to",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "api_spec.md",
+      "source_location": null
+    },
+    {
+      "source": "post_api_records",
+      "target": "batch_submission",
+      "kind": "defines",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "api_spec.md",
+      "source_location": null
+    },
+    {
+      "source": "post_api_records",
+      "target": "pipeline",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "api_spec.md",
+      "source_location": null
+    },
+    {
+      "source": "post_api_records",
+      "target": "record",
+      "kind": "shares_data_with",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "api_spec.md",
+      "source_location": null
+    },
+    {
+      "source": "get_api_records_id",
+      "target": "record",
+      "kind": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "api_spec.md",
+      "source_location": null
+    },
+    {
+      "source": "get_api_pipelines",
+      "target": "pipeline",
+      "kind": "references",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "api_spec.md",
+      "source_location": null
+    },
+    {
+      "source": "bearer_token",
+      "target": "auth_service",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "api_spec.md",
+      "source_location": null
+    },
+    {
+      "source": "data_processing_service",
+      "target": "bearer_token",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95,
+      "weight": 0.95,
+      "source_file": "api_spec.md",
+      "source_location": null
+    },
+    {
+      "source": "rate_limit",
+      "target": "api_key",
+      "kind": "depends_on",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "api_spec.md",
+      "source_location": null
+    },
+    {
+      "source": "data_processing_service",
+      "target": "error_handling",
+      "kind": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "api_spec.md",
+      "source_location": null
+    },
+    {
+      "source": "data_processing_service",
+      "target": "rate_limit",
+      "kind": "documents",
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9,
+      "weight": 0.9,
+      "source_file": "api_spec.md",
+      "source_location": null
+    }
+  ],
+  "hyperedges": [
+    {
+      "id": "pipeline_design_benefits",
+      "label": "Pipeline Architecture Design Benefits",
+      "node_ids": [
+        "pipeline_architecture",
+        "composability",
+        "error_isolation",
+        "testability"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.95
+    },
+    {
+      "id": "error_handling_subsystem",
+      "label": "Error Handling Subsystem",
+      "node_ids": [
+        "pipeline_error",
+        "monitoring_dashboard",
+        "error_reports",
+        "retry_logic",
+        "continue_on_error_flag"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9
+    },
+    {
+      "id": "stage_types_and_flag",
+      "label": "Stage Types and Continue-on-Error Behavior",
+      "node_ids": [
+        "stage",
+        "validation_stage",
+        "enrichment_stage",
+        "continue_on_error_flag"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.92
+    },
+    {
+      "id": "future_work_features",
+      "label": "Future Work Features",
+      "node_ids": [
+        "parallel_stage_execution",
+        "streaming_mode",
+        "checkpoint_resume"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9
+    },
+    {
+      "id": "api_endpoints",
+      "label": "API Endpoints",
+      "node_ids": [
+        "post_api_records",
+        "get_api_records_id",
+        "get_api_pipelines",
+        "get_api_health"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.98
+    },
+    {
+      "id": "authentication_flow",
+      "label": "Authentication Flow",
+      "node_ids": [
+        "bearer_token",
+        "auth_service",
+        "api_key",
+        "data_processing_service"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.9
+    },
+    {
+      "id": "record_processing_flow",
+      "label": "Record Processing Flow",
+      "node_ids": [
+        "post_api_records",
+        "pipeline",
+        "record",
+        "batch_submission"
+      ],
+      "confidence": "EXTRACTED",
+      "confidence_score": 0.92
+    }
+  ]
+}

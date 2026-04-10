@@ -1,0 +1,30 @@
+{
+  "file_count": 4,
+  "files": [
+    {
+      "hash": "e8679a731881bd9941141c587f7cbf07b56a5b170b6b3bf27eb223a7f320a58e",
+      "kind": "Code",
+      "path": "processor.rs",
+      "word_count": 229
+    },
+    {
+      "hash": "62c6234c042360e4954f5bcabf6ce827cd6d716fc69ce1489c2f967ec01fe743",
+      "kind": "Document",
+      "path": "design_notes.md",
+      "word_count": 205
+    },
+    {
+      "hash": "17ae45b0d45ff3ab166302173787c1f13e94157d5c9229c4c7d27dfcd8c509ee",
+      "kind": "Document",
+      "path": "api_spec.md",
+      "word_count": 184
+    },
+    {
+      "hash": "c4f0b649542a0cf028b34b12bf2ce95a425a1761ff2b59f34e18ffdedd7f7ab6",
+      "kind": "Code",
+      "path": "pipeline.rs",
+      "word_count": 277
+    }
+  ],
+  "version": 1
+}

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "files": {
+    "architecture.md": {
+      "sha256": "5a65ad32fba12a26eee2af2d61f8226403741187acd1c43c07817b33139abb7a",
+      "node_id": "architecture_md",
+      "nodes": [
+        "architecture_md"
+      ],
+      "edges": []
+    },
+    "server.py": {
+      "sha256": "400e7d124ae3693dd07027a571d1e842c8c8b326e2a5e02cd19f65d46fb0f3a2",
+      "node_id": "server_py",
+      "nodes": [
+        "server_py"
+      ],
+      "edges": []
+    },
+    "client.ts": {
+      "sha256": "86f82da9c58f28374e0d6efe236781a961ff571c9c0db77dc532245dc9c3083f",
+      "node_id": "client_ts",
+      "nodes": [
+        "client_ts"
+      ],
+      "edges": []
+    },
+    "utils.go": {
+      "sha256": "617ff235f4e2ff83a70543ce975991027dfb2cc906cc403c54364048de931f5d",
+      "node_id": "utils_go",
+      "nodes": [
+        "utils_go"
+      ],
+      "edges": []
+    },
+    "lib.rs": {
+      "sha256": "53f3d7a5f7a6eecaee365c5c933098c70cd5963b8804eb55da6bf08d0844cbe5",
+      "node_id": "lib_rs",
+      "nodes": [
+        "lib_rs"
+      ],
+      "edges": []
+    }
+  }
+}

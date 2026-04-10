@@ -1,0 +1,821 @@
+{
+  "directed": true,
+  "nodes": [
+    {
+      "id": "handlers_rs",
+      "label": "handlers.rs",
+      "kind": "code",
+      "source_file": "handlers.rs",
+      "source_location": null,
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "models_rs",
+      "label": "models.rs",
+      "kind": "code",
+      "source_file": "models.rs",
+      "source_location": null,
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "auth_rs",
+      "label": "auth.rs",
+      "kind": "code",
+      "source_file": "auth.rs",
+      "source_location": null,
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "db_rs",
+      "label": "db.rs",
+      "kind": "code",
+      "source_file": "db.rs",
+      "source_location": null,
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "router_rs",
+      "label": "router.rs",
+      "kind": "code",
+      "source_file": "router.rs",
+      "source_location": null,
+      "community": 11,
+      "metadata": {}
+    },
+    {
+      "id": "main_rs",
+      "label": "main.rs",
+      "kind": "code",
+      "source_file": "main.rs",
+      "source_location": null,
+      "community": 9,
+      "metadata": {}
+    },
+    {
+      "id": "handlers_rs_list_users",
+      "label": "list_users",
+      "kind": "code",
+      "source_file": "handlers_rs",
+      "source_location": "L8",
+      "community": 8,
+      "metadata": {}
+    },
+    {
+      "id": "handlers_rs_create_user",
+      "label": "create_user",
+      "kind": "code",
+      "source_file": "handlers_rs",
+      "source_location": "L15",
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "handlers_rs_login",
+      "label": "login",
+      "kind": "code",
+      "source_file": "handlers_rs",
+      "source_location": "L30",
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "handlers_rs_health_check",
+      "label": "health_check",
+      "kind": "code",
+      "source_file": "handlers_rs",
+      "source_location": "L46",
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "handlers_rs_validate_email",
+      "label": "validate_email",
+      "kind": "code",
+      "source_file": "handlers_rs",
+      "source_location": "L50",
+      "community": 3,
+      "metadata": {}
+    },
+    {
+      "id": "models_rs_user",
+      "label": "User",
+      "kind": "code",
+      "source_file": "models_rs",
+      "source_location": "L5",
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "models_rs_loginrequest",
+      "label": "LoginRequest",
+      "kind": "code",
+      "source_file": "models_rs",
+      "source_location": "L21",
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "models_rs_session",
+      "label": "Session",
+      "kind": "code",
+      "source_file": "models_rs",
+      "source_location": "L27",
+      "community": 6,
+      "metadata": {}
+    },
+    {
+      "id": "models_rs_user_is_admin",
+      "label": "is_admin",
+      "kind": "code",
+      "source_file": "models_rs",
+      "source_location": "L34",
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "auth_rs_hash_password",
+      "label": "hash_password",
+      "kind": "code",
+      "source_file": "auth_rs",
+      "source_location": "L36",
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "auth_rs_generate_jwt",
+      "label": "generate_jwt",
+      "kind": "code",
+      "source_file": "auth_rs",
+      "source_location": "L40",
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "auth_rs_decode_jwt",
+      "label": "decode_jwt",
+      "kind": "code",
+      "source_file": "auth_rs",
+      "source_location": "L44",
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "auth_rs_current_timestamp",
+      "label": "current_timestamp",
+      "kind": "code",
+      "source_file": "auth_rs",
+      "source_location": "L53",
+      "community": 2,
+      "metadata": {}
+    },
+    {
+      "id": "auth_rs_authmiddleware",
+      "label": "AuthMiddleware",
+      "kind": "code",
+      "source_file": "auth_rs",
+      "source_location": "L4",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "auth_rs_authmiddleware_new",
+      "label": "new",
+      "kind": "code",
+      "source_file": "auth_rs",
+      "source_location": "L9",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "auth_rs_authmiddleware_verify_password",
+      "label": "verify_password",
+      "kind": "code",
+      "source_file": "auth_rs",
+      "source_location": "L16",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "auth_rs_authmiddleware_create_session",
+      "label": "create_session",
+      "kind": "code",
+      "source_file": "auth_rs",
+      "source_location": "L21",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "auth_rs_authmiddleware_validate_token",
+      "label": "validate_token",
+      "kind": "code",
+      "source_file": "auth_rs",
+      "source_location": "L31",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "db_rs_database",
+      "label": "Database",
+      "kind": "code",
+      "source_file": "db_rs",
+      "source_location": "L4",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "db_rs_database_connect",
+      "label": "connect",
+      "kind": "code",
+      "source_file": "db_rs",
+      "source_location": "L9",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "db_rs_database_find_all_users",
+      "label": "find_all_users",
+      "kind": "code",
+      "source_file": "db_rs",
+      "source_location": "L15",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "db_rs_database_find_user_by_email",
+      "label": "find_user_by_email",
+      "kind": "code",
+      "source_file": "db_rs",
+      "source_location": "L20",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "db_rs_database_insert_user",
+      "label": "insert_user",
+      "kind": "code",
+      "source_file": "db_rs",
+      "source_location": "L25",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "db_rs_database_delete_user",
+      "label": "delete_user",
+      "kind": "code",
+      "source_file": "db_rs",
+      "source_location": "L30",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "router_rs_create_router",
+      "label": "create_router",
+      "kind": "code",
+      "source_file": "router_rs",
+      "source_location": "L26",
+      "community": 11,
+      "metadata": {}
+    },
+    {
+      "id": "router_rs_router",
+      "label": "Router",
+      "kind": "code",
+      "source_file": "router_rs",
+      "source_location": "L6",
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "router_rs_response",
+      "label": "Response",
+      "kind": "code",
+      "source_file": "router_rs",
+      "source_location": "L30",
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "router_rs_router_new",
+      "label": "new",
+      "kind": "code",
+      "source_file": "router_rs",
+      "source_location": "L11",
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "router_rs_router_dispatch",
+      "label": "dispatch",
+      "kind": "code",
+      "source_file": "router_rs",
+      "source_location": "L15",
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "router_rs_response_ok",
+      "label": "ok",
+      "kind": "code",
+      "source_file": "router_rs",
+      "source_location": "L36",
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "router_rs_response_not_found",
+      "label": "not_found",
+      "kind": "code",
+      "source_file": "router_rs",
+      "source_location": "L40",
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "router_rs_response_unauthorized",
+      "label": "unauthorized",
+      "kind": "code",
+      "source_file": "router_rs",
+      "source_location": "L44",
+      "community": 4,
+      "metadata": {}
+    },
+    {
+      "id": "main_rs_main",
+      "label": "main",
+      "kind": "code",
+      "source_file": "main_rs",
+      "source_location": "L17",
+      "community": 9,
+      "metadata": {}
+    },
+    {
+      "id": "main_rs_appstate",
+      "label": "AppState",
+      "kind": "code",
+      "source_file": "main_rs",
+      "source_location": "L11",
+      "community": 10,
+      "metadata": {}
+    },
+    {
+      "id": "handlers_rs_rationale_l1",
+      "label": "NOTE: Request handlers — each validates auth then delegates to db layer",
+      "kind": "rationale",
+      "source_file": "handlers_rs",
+      "source_location": "L1",
+      "community": 8,
+      "metadata": {}
+    },
+    {
+      "id": "models_rs_rationale_l1",
+      "label": "NOTE: Domain models — shared across handlers, db, and auth layers",
+      "kind": "rationale",
+      "source_file": "models_rs",
+      "source_location": "L1",
+      "community": 7,
+      "metadata": {}
+    },
+    {
+      "id": "auth_rs_rationale_l1",
+      "label": "NOTE: Authentication middleware — JWT token generation and password hashing",
+      "kind": "rationale",
+      "source_file": "auth_rs",
+      "source_location": "L1",
+      "community": 1,
+      "metadata": {}
+    },
+    {
+      "id": "db_rs_rationale_l1",
+      "label": "NOTE: Database layer — abstracts PostgreSQL operations for user management",
+      "kind": "rationale",
+      "source_file": "db_rs",
+      "source_location": "L1",
+      "community": 0,
+      "metadata": {}
+    },
+    {
+      "id": "router_rs_rationale_l1",
+      "label": "NOTE: Route definitions — maps HTTP paths to handler functions",
+      "kind": "rationale",
+      "source_file": "router_rs",
+      "source_location": "L1",
+      "community": 5,
+      "metadata": {}
+    },
+    {
+      "id": "main_rs_rationale_l1",
+      "label": "NOTE: Application entry point — bootstraps server with router and auth middleware",
+      "kind": "rationale",
+      "source_file": "main_rs",
+      "source_location": "L1",
+      "community": 10,
+      "metadata": {}
+    }
+  ],
+  "edges": [
+    {
+      "source": "handlers_rs",
+      "target": "handlers_rs_list_users",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "handlers_rs",
+      "source_location": null
+    },
+    {
+      "source": "handlers_rs",
+      "target": "handlers_rs_create_user",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "handlers_rs",
+      "source_location": null
+    },
+    {
+      "source": "handlers_rs",
+      "target": "handlers_rs_login",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "handlers_rs",
+      "source_location": null
+    },
+    {
+      "source": "handlers_rs",
+      "target": "handlers_rs_health_check",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "handlers_rs",
+      "source_location": null
+    },
+    {
+      "source": "handlers_rs",
+      "target": "handlers_rs_validate_email",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "handlers_rs",
+      "source_location": null
+    },
+    {
+      "source": "models_rs",
+      "target": "models_rs_user",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "models_rs",
+      "source_location": null
+    },
+    {
+      "source": "models_rs",
+      "target": "models_rs_loginrequest",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "models_rs",
+      "source_location": null
+    },
+    {
+      "source": "models_rs",
+      "target": "models_rs_session",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "models_rs",
+      "source_location": null
+    },
+    {
+      "source": "models_rs_user",
+      "target": "models_rs_user_is_admin",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "models_rs",
+      "source_location": null
+    },
+    {
+      "source": "auth_rs",
+      "target": "auth_rs_hash_password",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "auth_rs",
+      "source_location": null
+    },
+    {
+      "source": "auth_rs",
+      "target": "auth_rs_generate_jwt",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "auth_rs",
+      "source_location": null
+    },
+    {
+      "source": "auth_rs",
+      "target": "auth_rs_decode_jwt",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "auth_rs",
+      "source_location": null
+    },
+    {
+      "source": "auth_rs",
+      "target": "auth_rs_current_timestamp",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "auth_rs",
+      "source_location": null
+    },
+    {
+      "source": "auth_rs",
+      "target": "auth_rs_authmiddleware",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "auth_rs",
+      "source_location": null
+    },
+    {
+      "source": "auth_rs_authmiddleware",
+      "target": "auth_rs_authmiddleware_new",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "auth_rs",
+      "source_location": null
+    },
+    {
+      "source": "auth_rs_authmiddleware",
+      "target": "auth_rs_authmiddleware_verify_password",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "auth_rs",
+      "source_location": null
+    },
+    {
+      "source": "auth_rs_authmiddleware",
+      "target": "auth_rs_authmiddleware_create_session",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "auth_rs",
+      "source_location": null
+    },
+    {
+      "source": "auth_rs_authmiddleware",
+      "target": "auth_rs_authmiddleware_validate_token",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "auth_rs",
+      "source_location": null
+    },
+    {
+      "source": "db_rs",
+      "target": "db_rs_database",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "db_rs",
+      "source_location": null
+    },
+    {
+      "source": "db_rs_database",
+      "target": "db_rs_database_connect",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "db_rs",
+      "source_location": null
+    },
+    {
+      "source": "db_rs_database",
+      "target": "db_rs_database_find_all_users",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "db_rs",
+      "source_location": null
+    },
+    {
+      "source": "db_rs_database",
+      "target": "db_rs_database_find_user_by_email",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "db_rs",
+      "source_location": null
+    },
+    {
+      "source": "db_rs_database",
+      "target": "db_rs_database_insert_user",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "db_rs",
+      "source_location": null
+    },
+    {
+      "source": "db_rs_database",
+      "target": "db_rs_database_delete_user",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "db_rs",
+      "source_location": null
+    },
+    {
+      "source": "router_rs",
+      "target": "router_rs_create_router",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "router_rs",
+      "source_location": null
+    },
+    {
+      "source": "router_rs",
+      "target": "router_rs_router",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "router_rs",
+      "source_location": null
+    },
+    {
+      "source": "router_rs",
+      "target": "router_rs_response",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "router_rs",
+      "source_location": null
+    },
+    {
+      "source": "router_rs_router",
+      "target": "router_rs_router_new",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "router_rs",
+      "source_location": null
+    },
+    {
+      "source": "router_rs_router",
+      "target": "router_rs_router_dispatch",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "router_rs",
+      "source_location": null
+    },
+    {
+      "source": "router_rs_response",
+      "target": "router_rs_response_ok",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "router_rs",
+      "source_location": null
+    },
+    {
+      "source": "router_rs_response",
+      "target": "router_rs_response_not_found",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "router_rs",
+      "source_location": null
+    },
+    {
+      "source": "router_rs_response",
+      "target": "router_rs_response_unauthorized",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "router_rs",
+      "source_location": null
+    },
+    {
+      "source": "main_rs",
+      "target": "main_rs_main",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "main_rs",
+      "source_location": null
+    },
+    {
+      "source": "main_rs",
+      "target": "main_rs_appstate",
+      "kind": "contains",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "main_rs",
+      "source_location": null
+    },
+    {
+      "source": "handlers_rs_rationale_l1",
+      "target": "handlers_rs_list_users",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "handlers_rs",
+      "source_location": "L1"
+    },
+    {
+      "source": "models_rs_rationale_l1",
+      "target": "models_rs_user",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "models_rs",
+      "source_location": "L1"
+    },
+    {
+      "source": "auth_rs_rationale_l1",
+      "target": "auth_rs_authmiddleware",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "auth_rs",
+      "source_location": "L1"
+    },
+    {
+      "source": "db_rs_rationale_l1",
+      "target": "db_rs_database",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "db_rs",
+      "source_location": "L1"
+    },
+    {
+      "source": "router_rs_rationale_l1",
+      "target": "router_rs_router",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "router_rs",
+      "source_location": "L1"
+    },
+    {
+      "source": "main_rs_rationale_l1",
+      "target": "main_rs_appstate",
+      "kind": "rationale_for",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "weight": 1.0,
+      "source_file": "main_rs",
+      "source_location": "L1"
+    }
+  ]
+}

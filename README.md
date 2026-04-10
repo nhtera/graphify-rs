@@ -109,6 +109,24 @@ Options:
       --neo4j-url <URL>  Neo4j bolt URL for direct push
 ```
 
+## Worked Examples
+
+Three worked examples demonstrate graphify-rs on different corpus types. Each includes raw input files, generated graph output, and a review evaluating graph quality.
+
+| Corpus | Files | Type | Nodes | Edges | Communities | Output |
+|--------|-------|------|-------|-------|-------------|--------|
+| [Rust Web API](worked/rust-web-api/) | 6 | Code-only (Rust) | 46 | 40 | 12 | `worked/rust-web-api/output/` |
+| [Multi-Language](worked/multi-lang/) | 5 | Cross-lang (Py+TS+Rs+Go+MD) | 64 | 63 | 15 | `worked/multi-lang/output/` |
+| [Mixed Corpus](worked/mixed-corpus/) | 4 | Code + Docs (Rust+MD) | 55 | 46 | 21 | `worked/mixed-corpus/output/` |
+
+```bash
+# Rebuild any example
+graphify-rs build worked/rust-web-api/raw -o worked/rust-web-api/output
+graphify-rs report -g worked/rust-web-api/output
+```
+
+See each example's `review.md` for analysis of god nodes, communities, and surprising connections.
+
 ## Architecture
 
 ```

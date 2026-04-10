@@ -1,0 +1,51 @@
+{
+  "entities": [
+    {"id": "data_processing_service", "label": "Data Processing Service", "kind": "component"},
+    {"id": "rest_api", "label": "REST API", "kind": "concept"},
+    {"id": "post_api_records", "label": "POST /api/records", "kind": "component"},
+    {"id": "get_api_records_id", "label": "GET /api/records/:id", "kind": "component"},
+    {"id": "get_api_pipelines", "label": "GET /api/pipelines", "kind": "component"},
+    {"id": "get_api_health", "label": "GET /api/health", "kind": "component"},
+    {"id": "pipeline", "label": "Pipeline Configuration", "kind": "concept"},
+    {"id": "record", "label": "Data Record", "kind": "concept"},
+    {"id": "bearer_token", "label": "Bearer Token", "kind": "concept"},
+    {"id": "auth_service", "label": "Auth Service", "kind": "component"},
+    {"id": "rate_limit", "label": "Rate Limiting", "kind": "concept"},
+    {"id": "error_handling", "label": "Error Handling", "kind": "concept"},
+    {"id": "batch_submission", "label": "Batch Record Submission", "kind": "concept"},
+    {"id": "api_key", "label": "API Key", "kind": "concept"}
+  ],
+  "relationships": [
+    {"source": "data_processing_service", "target": "rest_api", "relation": "conceptually_related_to", "confidence": 0.95},
+    {"source": "post_api_records", "target": "batch_submission", "relation": "defines", "confidence": 0.95},
+    {"source": "post_api_records", "target": "pipeline", "relation": "depends_on", "confidence": 0.9},
+    {"source": "post_api_records", "target": "record", "relation": "shares_data_with", "confidence": 0.95},
+    {"source": "get_api_records_id", "target": "record", "relation": "references", "confidence": 0.95},
+    {"source": "get_api_pipelines", "target": "pipeline", "relation": "references", "confidence": 0.95},
+    {"source": "bearer_token", "target": "auth_service", "relation": "depends_on", "confidence": 0.95},
+    {"source": "data_processing_service", "target": "bearer_token", "relation": "depends_on", "confidence": 0.95},
+    {"source": "rate_limit", "target": "api_key", "relation": "depends_on", "confidence": 0.9},
+    {"source": "data_processing_service", "target": "error_handling", "relation": "documents", "confidence": 0.9},
+    {"source": "data_processing_service", "target": "rate_limit", "relation": "documents", "confidence": 0.9}
+  ],
+  "hyperedges": [
+    {
+      "id": "api_endpoints",
+      "label": "API Endpoints",
+      "nodes": ["post_api_records", "get_api_records_id", "get_api_pipelines", "get_api_health"],
+      "confidence": 0.98
+    },
+    {
+      "id": "authentication_flow",
+      "label": "Authentication Flow",
+      "nodes": ["bearer_token", "auth_service", "api_key", "data_processing_service"],
+      "confidence": 0.9
+    },
+    {
+      "id": "record_processing_flow",
+      "label": "Record Processing Flow",
+      "nodes": ["post_api_records", "pipeline", "record", "batch_submission"],
+      "confidence": 0.92
+    }
+  ]
+}

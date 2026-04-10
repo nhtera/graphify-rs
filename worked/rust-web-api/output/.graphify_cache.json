@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "files": {
+    "handlers.rs": {
+      "sha256": "e9630968343dfe329406f574e7c3c475382fece5c9308ded28d86db7949518da",
+      "node_id": "handlers_rs",
+      "nodes": [
+        "handlers_rs"
+      ],
+      "edges": []
+    },
+    "models.rs": {
+      "sha256": "27c03049723fdafa1faf698eb16cec172c7a8d6bf19d0ac1a03cc4d1a37a270c",
+      "node_id": "models_rs",
+      "nodes": [
+        "models_rs"
+      ],
+      "edges": []
+    },
+    "db.rs": {
+      "sha256": "ee7a3e794331aed3d69af058f7f142ca7bf8984209833faf246c2d36337b3d82",
+      "node_id": "db_rs",
+      "nodes": [
+        "db_rs"
+      ],
+      "edges": []
+    },
+    "router.rs": {
+      "sha256": "5f67c8931ebd40f3b72bc5483ac8ebfc3c8e95245bca7b0860e5e8440d125fd7",
+      "node_id": "router_rs",
+      "nodes": [
+        "router_rs"
+      ],
+      "edges": []
+    },
+    "auth.rs": {
+      "sha256": "e208af3c63046aaba5b7c5c1cc694f889b89008177416b571823ce4e1529dee2",
+      "node_id": "auth_rs",
+      "nodes": [
+        "auth_rs"
+      ],
+      "edges": []
+    },
+    "main.rs": {
+      "sha256": "068f86d9ee26c38d14eb46652b0008a26dc5986bb59cdc658ef5a63b86452968",
+      "node_id": "main_rs",
+      "nodes": [
+        "main_rs"
+      ],
+      "edges": []
+    }
+  }
+}
