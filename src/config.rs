@@ -131,12 +131,12 @@ impl Default for GlobalConfig {
 }
 
 impl GlobalConfig {
-    /// Load config from file, falling back to defaults.
-    /// CLI args override via builder methods after loading.
+    /// Load config from file, then apply env var overrides.
+    /// Precedence: CLI args (via builder methods) > env vars > config file > defaults.
     pub fn load() -> anyhow::Result<Self> {
         let config_path = Self::find_config_file();
 
-        let config = match config_path {
+        let mut config = match config_path {
             Some(path) => {
                 let content = std::fs::read_to_string(&path)?;
                 toml::from_str::<GlobalConfig>(&content).unwrap_or_else(|e| {
@@ -146,6 +146,16 @@ impl GlobalConfig {
             }
             None => GlobalConfig::default(),
         };
+
+        // Apply environment variable overrides (between config file and CLI args).
+        if let Ok(output) = std::env::var("GRAPHIFY_OUTPUT") {
+            config.output_dir = PathBuf::from(output);
+        }
+        if let Ok(jobs) = std::env::var("GRAPHIFY_JOBS") {
+            if let Ok(n) = jobs.parse::<usize>() {
+                config.jobs = Some(n);
+            }
+        }
 
         Ok(config)
     }

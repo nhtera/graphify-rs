@@ -6,6 +6,8 @@
 use crate::commands::build::FileEntry;
 use crate::graph::{KnowledgeGraph, NodeKind};
 use crate::ingest;
+use crate::ingest::cache::{hash_file_contents, SemanticCache};
+use crate::llm::extraction::parse_response;
 use crate::llm::token_tracker::TokenTracker;
 use crate::llm::{ExtractionMode, LlmClient};
 use indicatif::{ProgressBar, ProgressStyle};
@@ -20,18 +22,19 @@ pub(crate) struct LlmExtractionStats {
 }
 
 /// Run LLM extraction on non-code files and merge results into the graph.
-///
-/// Returns None if no API key is configured (graceful skip).
+/// Uses semantic cache to skip re-extraction of unchanged files.
 pub(crate) async fn run_llm_extraction(
     graph: &mut KnowledgeGraph,
     entries: &[&FileEntry],
     root: &Path,
     mode: ExtractionMode,
     client: &dyn LlmClient,
+    output_dir: &Path,
 ) -> LlmExtractionStats {
     let token_tracker = Arc::new(TokenTracker::new());
     let mut nodes_added = 0usize;
     let mut edges_added = 0usize;
+    let semantic_cache = SemanticCache::new(output_dir);
 
     let non_code: Vec<&&FileEntry> = entries
         .iter()
@@ -65,6 +68,29 @@ pub(crate) async fn run_llm_extraction(
             .unwrap_or(&entry.path)
             .to_string_lossy()
             .to_string();
+
+        // Check semantic cache — skip LLM call if content unchanged.
+        let content_hash = hash_file_contents(&entry.path).unwrap_or_default();
+        if !content_hash.is_empty() {
+            if let Some(cached_json) = semantic_cache.get(&content_hash) {
+                let extraction = parse_response(&cached_json, &source_file);
+                for node in extraction.nodes {
+                    graph.add_node(node);
+                    nodes_added += 1;
+                }
+                for (from, to, edge) in extraction.edges {
+                    if graph.add_edge(&from, &to, edge).is_some() {
+                        edges_added += 1;
+                    }
+                }
+                for he in extraction.hyperedges {
+                    graph.add_hyperedge(he);
+                }
+                tracing::debug!("Semantic cache hit for {source_file}");
+                pb.inc(1);
+                continue;
+            }
+        }
 
         let result = match &entry.kind {
             NodeKind::Image => {
@@ -110,6 +136,16 @@ pub(crate) async fn run_llm_extraction(
         match result {
             Ok(extraction) => {
                 token_tracker.record(extraction.input_tokens, extraction.output_tokens);
+
+                // Cache the raw LLM response for future reuse.
+                if !content_hash.is_empty() {
+                    if let Some(ref raw) = extraction.raw_json {
+                        if let Err(e) = semantic_cache.put(&content_hash, raw) {
+                            tracing::debug!("Failed to cache extraction for {source_file}: {e}");
+                        }
+                    }
+                }
+
                 for node in extraction.nodes {
                     graph.add_node(node);
                     nodes_added += 1;

@@ -2,7 +2,7 @@
 
 mod common;
 
-use graphify_rs::commands::build_discovery::discover_files;
+use graphify_rs::commands::build_discovery::{discover_files, check_corpus_health};
 use graphify_rs::graph::NodeKind;
 use std::fs;
 use tempfile::TempDir;
@@ -361,8 +361,23 @@ fn test_discover_follows_symlinks_when_enabled() {
 }
 
 #[test]
-#[ignore = "corpus health warnings not yet implemented"]
 fn test_discover_corpus_health_warning() {
-    // Expected: warn if < 50,000 words ("graph may not add value")
-    // Expected: warn if > 500,000 words ("high token cost")
+    let dir = TempDir::new().unwrap();
+    let project = dir.path().join("project");
+    fs::create_dir_all(&project).unwrap();
+
+    // Very few files — should warn about sparse graph
+    fs::write(project.join("tiny.rs"), "fn main() {}").unwrap();
+    let files = discover_files(&project, false).unwrap();
+    let warnings = check_corpus_health(&files);
+    assert!(
+        warnings.iter().any(|w| w.message.contains("Very few files")),
+        "expected warning for < 3 files, got: {warnings:?}"
+    );
+
+    // Small word count — should warn about small corpus
+    assert!(
+        warnings.iter().any(|w| w.message.contains("Small corpus")),
+        "expected warning for small word count, got: {warnings:?}"
+    );
 }

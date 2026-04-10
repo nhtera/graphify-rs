@@ -210,8 +210,29 @@ fn test_incremental_detect_deleted_files() {
 }
 
 #[test]
-#[ignore = "semantic cache not yet implemented"]
 fn test_incremental_semantic_cache() {
-    // Expected: LLM extraction results cached per source_file
-    // Deferred until LLM integration is implemented.
+    use graphify_rs::ingest::cache::SemanticCache;
+
+    let dir = TempDir::new().unwrap();
+    let output = dir.path().join("output");
+    fs::create_dir_all(&output).unwrap();
+
+    let cache = SemanticCache::new(&output);
+
+    // Initially empty
+    assert!(!cache.has("abc123"), "cache should be empty initially");
+    assert!(cache.get("abc123").is_none());
+
+    // Store a result
+    let json = r#"{"entities": [{"id": "a", "label": "A"}], "relationships": []}"#;
+    cache.put("abc123", json).unwrap();
+
+    // Should be retrievable
+    assert!(cache.has("abc123"), "cache should contain stored entry");
+    let retrieved = cache.get("abc123").unwrap();
+    assert_eq!(retrieved, json);
+
+    // Different hash should miss
+    assert!(!cache.has("different_hash"));
+    assert!(cache.get("different_hash").is_none());
 }

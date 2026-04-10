@@ -395,6 +395,63 @@ fn test_cross_file_import_resolution() {
     );
 }
 
+// --- JavaScript (.js) via TypeScript parser ---
+
+#[test]
+fn test_parse_javascript_via_typescript_parser() {
+    let source = r#"
+import { Router } from './router';
+import { AuthService } from './auth';
+
+// NOTE: Main application entry point
+class App {
+    constructor() {
+        this.router = new Router();
+        this.auth = new AuthService();
+    }
+
+    start(port) {
+        console.log(`Server listening on port ${port}`);
+    }
+
+    handleRequest(req, res) {
+        if (!this.auth.verify(req.token)) {
+            return res.status(401).send('Unauthorized');
+        }
+        return this.router.dispatch(req, res);
+    }
+}
+
+function createApp() {
+    const app = new App();
+    app.start(3000);
+    return app;
+}
+
+export { App, createApp };
+"#;
+    let result = parse("js", source, "app_js");
+
+    // Should extract class and functions
+    assert!(result.nodes.iter().any(|n| n.label == "App"), "expected App class");
+    assert!(result.nodes.iter().any(|n| n.label == "createApp"), "expected createApp function");
+
+    // Should extract imports
+    let imports: Vec<_> = result.edges.iter().filter(|(_, _, e)| e.kind == EdgeKind::Imports).collect();
+    assert!(!imports.is_empty(), "expected import edges for .js file");
+
+    // Should have Contains edges
+    let contains: Vec<_> = result.edges.iter().filter(|(_, _, e)| e.kind == EdgeKind::Contains).collect();
+    assert!(!contains.is_empty(), "expected Contains edges for .js file");
+}
+
+#[test]
+fn test_js_extension_supported_in_registry() {
+    let reg = ParserRegistry::new();
+    assert!(reg.supports("js"), ".js extension must be supported");
+    assert!(reg.supports("jsx"), ".jsx extension must be supported");
+}
+
 // --- Unsupported language ---
 
 #[test]

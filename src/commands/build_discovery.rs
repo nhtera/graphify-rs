@@ -209,6 +209,56 @@ pub fn is_paper(content: &str) -> bool {
     detect_paper_signals(content) >= 3
 }
 
+/// Corpus health warning — emitted when the corpus size is unusual.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CorpusHealthWarning {
+    pub message: String,
+}
+
+/// Check corpus health based on file count and total word count.
+/// Returns warnings for unusually small or large corpora.
+pub fn check_corpus_health(files: &[(PathBuf, NodeKind)]) -> Vec<CorpusHealthWarning> {
+    let mut warnings = Vec::new();
+
+    if files.len() < 3 {
+        warnings.push(CorpusHealthWarning {
+            message: format!(
+                "Very few files ({}). Graph may be sparse.",
+                files.len()
+            ),
+        });
+    }
+
+    // Estimate total word count from readable text files.
+    let total_words: usize = files
+        .iter()
+        .filter_map(|(path, _)| std::fs::read_to_string(path).ok())
+        .map(|content| content.split_whitespace().count())
+        .sum();
+
+    if total_words < 50_000 && total_words > 0 {
+        warnings.push(CorpusHealthWarning {
+            message: format!(
+                "Small corpus (~{total_words} words). Graph may not add much value over reading the files directly."
+            ),
+        });
+    }
+
+    if total_words > 500_000 {
+        warnings.push(CorpusHealthWarning {
+            message: format!(
+                "Large corpus (~{total_words} words). Consider filtering with .graphifyignore to reduce token cost."
+            ),
+        });
+    }
+
+    for w in &warnings {
+        tracing::warn!("Corpus health: {}", w.message);
+    }
+
+    warnings
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

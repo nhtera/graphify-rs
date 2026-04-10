@@ -2,6 +2,7 @@
 
 use crate::cluster;
 use crate::commands::build_discovery::discover_files;
+use crate::commands::build_discovery::check_corpus_health;
 use crate::commands::build_llm_extraction;
 use crate::config::GlobalConfig;
 use crate::graph::{KnowledgeGraph, Node};
@@ -115,6 +116,12 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
 
     if files.is_empty() {
         anyhow::bail!("No supported files found in {}", args.path.display());
+    }
+
+    // Step 1b: Corpus health warnings
+    let health_warnings = check_corpus_health(&files);
+    for w in &health_warnings {
+        println!("⚠ {}", w.message);
     }
 
     // Step 2: Hash files (parallel) and load incremental cache
@@ -266,6 +273,7 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
             &args.path,
             extraction_mode,
             client.as_ref(),
+            &config.output_dir,
         )
         .await;
         Some(stats)

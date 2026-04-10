@@ -85,10 +85,40 @@ log_level = "debug"
 }
 
 #[test]
-#[ignore = "env override in config load not yet wired"]
 fn test_config_env_override() {
-    // Expected: GRAPHIFY_OUTPUT env var overrides config file output_dir
-    // Expected: GRAPHIFY_JOBS env var overrides config file jobs
+    // Save original values to restore after test.
+    let orig_output = std::env::var("GRAPHIFY_OUTPUT").ok();
+    let orig_jobs = std::env::var("GRAPHIFY_JOBS").ok();
+
+    // SAFETY: single-threaded test — no concurrent access to these env vars.
+    unsafe {
+        std::env::set_var("GRAPHIFY_OUTPUT", "/tmp/env_override_output");
+        std::env::set_var("GRAPHIFY_JOBS", "16");
+    }
+
+    let config = GlobalConfig::load().unwrap();
+    assert_eq!(
+        config.output_dir,
+        PathBuf::from("/tmp/env_override_output"),
+        "GRAPHIFY_OUTPUT env var should override default output_dir"
+    );
+    assert_eq!(
+        config.jobs,
+        Some(16),
+        "GRAPHIFY_JOBS env var should override default jobs"
+    );
+
+    // Restore original values.
+    unsafe {
+        match orig_output {
+            Some(v) => std::env::set_var("GRAPHIFY_OUTPUT", v),
+            None => std::env::remove_var("GRAPHIFY_OUTPUT"),
+        }
+        match orig_jobs {
+            Some(v) => std::env::set_var("GRAPHIFY_JOBS", v),
+            None => std::env::remove_var("GRAPHIFY_JOBS"),
+        }
+    }
 }
 
 #[test]

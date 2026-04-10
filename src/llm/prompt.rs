@@ -30,6 +30,19 @@ VALID RELATION TYPES:
 - cites, conceptually_related_to, shares_data_with
 - semantically_similar_to, rationale_for, participates_in
 - depends_on, references, defines, documents
+
+HYPEREDGES:
+Also extract "hyperedges" — group relationships connecting 3+ entities that participate in a shared concept, workflow, or subsystem.
+Example: all classes in an authentication flow, all functions in a data pipeline, all modules in a microservice.
+
+Include hyperedges in your response:
+{
+  "entities": [...],
+  "relationships": [...],
+  "hyperedges": [
+    {"id": "hyperedge_id", "label": "Group Label", "nodes": ["entity_id_1", "entity_id_2", "entity_id_3"], "confidence": 0.8}
+  ]
+}
 "#;
 
 /// Build the user prompt for text extraction.
@@ -46,7 +59,7 @@ pub fn text_extraction_prompt(content: &str, source_file: &str, mode: Extraction
          ---\n\
          {content}\n\
          ---\n\n\
-         Return ONLY the JSON object with \"entities\" and \"relationships\" arrays."
+         Return ONLY the JSON object with \"entities\", \"relationships\", and \"hyperedges\" arrays."
     )
 }
 
@@ -62,7 +75,7 @@ pub fn image_extraction_prompt(source_file: &str, mode: ExtractionMode) -> Strin
          Source: {source_file}\n\n\
          {mode_instruction}\n\n\
          Identify: diagrams, labels, components, data flows, annotations.\n\
-         Return ONLY the JSON object with \"entities\" and \"relationships\" arrays."
+         Return ONLY the JSON object with \"entities\", \"relationships\", and \"hyperedges\" arrays."
     )
 }
 
@@ -91,6 +104,7 @@ mod tests {
         assert!(SYSTEM_PROMPT.contains("entities"));
         assert!(SYSTEM_PROMPT.contains("relationships"));
         assert!(SYSTEM_PROMPT.contains("confidence"));
+        assert!(SYSTEM_PROMPT.contains("hyperedges"));
     }
 
     #[test]

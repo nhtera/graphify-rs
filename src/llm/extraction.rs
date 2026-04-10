@@ -140,6 +140,7 @@ pub fn parse_response(json_text: &str, source_file: &str) -> ExtractionResult {
         nodes,
         edges,
         hyperedges: convert_hyperedges(&response.hyperedges, &entity_ids),
+        raw_json: Some(cleaned),
         ..Default::default()
     }
 }
