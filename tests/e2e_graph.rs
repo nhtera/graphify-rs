@@ -432,3 +432,85 @@ fn test_graph_merge() {
     assert_eq!(g1.get_node("b").unwrap().kind, NodeKind::Code);
     assert!(g1.get_node("c").is_some());
 }
+
+// --- Hyperedge support ---
+
+#[test]
+fn test_add_hyperedge() {
+    let mut g = KnowledgeGraph::new();
+    g.add_node(make_node("a", NodeKind::Code));
+    g.add_node(make_node("b", NodeKind::Code));
+    g.add_node(make_node("c", NodeKind::Code));
+
+    g.add_hyperedge(graphify_rs::llm::Hyperedge {
+        id: "auth_stack".to_string(),
+        label: "Authentication Stack".to_string(),
+        node_ids: vec!["a".to_string(), "b".to_string(), "c".to_string()],
+        confidence: Confidence::Inferred,
+        confidence_score: 0.8,
+    });
+
+    assert_eq!(g.hyperedges().len(), 1);
+    assert_eq!(g.hyperedges()[0].label, "Authentication Stack");
+    assert_eq!(g.hyperedges()[0].node_ids.len(), 3);
+}
+
+#[test]
+fn test_hyperedge_json_round_trip() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("graph.json");
+
+    let mut g = KnowledgeGraph::new();
+    g.add_node(make_node("x", NodeKind::Code));
+    g.add_node(make_node("y", NodeKind::Document));
+    g.add_node(make_node("z", NodeKind::Paper));
+    g.add_edge("x", "y", make_edge(EdgeKind::Calls, Confidence::Extracted));
+
+    g.add_hyperedge(graphify_rs::llm::Hyperedge {
+        id: "data_flow".to_string(),
+        label: "Data Flow Pipeline".to_string(),
+        node_ids: vec!["x".to_string(), "y".to_string(), "z".to_string()],
+        confidence: Confidence::Inferred,
+        confidence_score: 0.75,
+    });
+
+    g.save_to_json(&path).unwrap();
+    let loaded = KnowledgeGraph::load_from_json(&path).unwrap();
+
+    assert_eq!(loaded.hyperedges().len(), 1);
+    assert_eq!(loaded.hyperedges()[0].id, "data_flow");
+    assert_eq!(loaded.hyperedges()[0].label, "Data Flow Pipeline");
+    assert_eq!(loaded.hyperedges()[0].node_ids.len(), 3);
+    assert_eq!(loaded.hyperedges()[0].confidence, Confidence::Inferred);
+    assert!((loaded.hyperedges()[0].confidence_score - 0.75).abs() < f64::EPSILON);
+}
+
+#[test]
+fn test_hyperedge_appears_in_json_output() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("graph.json");
+
+    let mut g = KnowledgeGraph::new();
+    g.add_node(make_node("a", NodeKind::Code));
+    g.add_node(make_node("b", NodeKind::Code));
+    g.add_node(make_node("c", NodeKind::Code));
+
+    g.add_hyperedge(graphify_rs::llm::Hyperedge {
+        id: "test_he".to_string(),
+        label: "Test Group".to_string(),
+        node_ids: vec!["a".to_string(), "b".to_string(), "c".to_string()],
+        confidence: Confidence::Extracted,
+        confidence_score: 1.0,
+    });
+
+    g.save_to_json(&path).unwrap();
+    let content = fs::read_to_string(&path).unwrap();
+    let json: serde_json::Value = serde_json::from_str(&content).unwrap();
+
+    assert!(json["hyperedges"].is_array(), "JSON should have hyperedges array");
+    let hes = json["hyperedges"].as_array().unwrap();
+    assert_eq!(hes.len(), 1);
+    assert_eq!(hes[0]["id"], "test_he");
+    assert_eq!(hes[0]["label"], "Test Group");
+    assert_eq!(hes[0]["node_ids"].as_array().unwrap().len(), 3);
+}

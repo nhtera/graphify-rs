@@ -1,12 +1,12 @@
 # Codebase Summary - graphify-rs
 
-**Last Updated:** 2026-04-10 | **Status:** ✅ Feature Complete | **Tests:** 443 passing
+**Last Updated:** 2026-04-10 | **Status:** ✅ Feature Complete | **Tests:** 483 passing
 
 ## Quick Reference
 
 | Property | Value |
 |----------|-------|
-| **Test Suite** | 443 passing, 11 ignored (network/env-dependent) |
+| **Test Suite** | 483 passing, 15 ignored (network/env-dependent) |
 | **Languages** | 19 via tree-sitter (26 file extensions) |
 | **Binary Size** | ~18MB (release) |
 | **Performance** | ~45s for 1000 files |
@@ -143,12 +143,12 @@ Multi-format graph export:
 - **JSON** — Full graph with metadata
 - **HTML** — Interactive vis.js visualization with physics simulation
 - **GraphML** — Neo4j/Cytoscape import format
-- **Obsidian** — Markdown vault structure with wiki-links
+- **Obsidian** — Full vault with YAML frontmatter, Dataview queries, bridge nodes, inter-community edges, `.obsidian/graph.json` color groups
 - **SVG** — Static diagram via graphviz
 - **Neo4j** — Cypher script for bulk import
 
-#### Spec (`src/commands/spec.rs`) 📋
-(Planned) Declarative wiki structure ingestion.
+#### Spec (`src/commands/spec.rs`) ✅
+Declarative wiki structure: generates community articles, god node articles, and index.md.
 
 ### File Discovery (`src/commands/build_discovery.rs`) ✅
 
@@ -254,16 +254,17 @@ Multi-format graph export implementations:
 
 ## Test Structure
 
-### E2E Test Coverage (443 tests)
+### E2E Test Coverage (483 tests)
 
 | Module | Tests | Status |
 |--------|-------|--------|
 | Unit tests | 198 | ✅ |
 | `e2e_build.rs` | 16 | ✅ |
-| `e2e_parser.rs` | 25 | ✅ (1 ignored) |
+| `e2e_parser.rs` | 18 | ✅ (1 ignored) |
 | `e2e_clustering.rs` | 16 | ✅ |
-| `e2e_export.rs` | 14 | ✅ |
-| `e2e_report.rs` | 13 | ✅ |
+| `e2e_export.rs` | 17 | ✅ |
+| `e2e_report.rs` | 17 | ✅ |
+| `e2e_graph.rs` | 33 | ✅ |
 | `e2e_query.rs` | 10 | ✅ |
 | `e2e_lint.rs` | 15 | ✅ |
 | `e2e_watch.rs` | 13 | ✅ |
@@ -271,8 +272,11 @@ Multi-format graph export implementations:
 | `e2e_incremental.rs` | 5 | ✅ (1 ignored) |
 | `e2e_pipeline.rs` | 3 | ✅ |
 | `e2e_cli.rs` | 14 | ✅ |
-| `e2e_llm_integration.rs` | 0 | (5 ignored, require API keys) |
-| **TOTAL** | **443** | ✅ **PASSING** |
+| `e2e_confidence.rs` | 8 | ✅ (NEW) |
+| `e2e_semantic.rs` | 6 | ✅ (NEW) |
+| `e2e_multilang.rs` | 7 | ✅ (NEW) |
+| `e2e_llm_integration.rs` | 6 | ✅ (9 ignored, require API keys) |
+| **TOTAL** | **483** | ✅ **PASSING** |
 
 ### Test Helpers
 - `tests/common/mod.rs` — Shared fixtures and utilities

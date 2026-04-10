@@ -463,3 +463,73 @@ fn test_parse_produces_edges() {
     assert!(graph.node_count() >= 3, "expected file + 2 functions");
     assert!(graph.edge_count() >= 2, "expected Contains edges");
 }
+
+// --- Rationale / docstring extraction ---
+
+#[test]
+fn test_python_docstring_produces_rationale_node() {
+    let source = r#"def process(data):
+    """Process data through validation pipeline."""
+    pass
+"#;
+    let result = parse("py", source, "process_py");
+    let rationale_nodes: Vec<_> = result
+        .nodes
+        .iter()
+        .filter(|n| n.kind == graphify_rs::graph::NodeKind::Rationale)
+        .collect();
+    assert!(
+        !rationale_nodes.is_empty(),
+        "Python docstring should produce Rationale node"
+    );
+    assert!(
+        rationale_nodes[0].label.contains("Process data"),
+        "Rationale label should contain docstring text, got: {}",
+        rationale_nodes[0].label
+    );
+}
+
+#[test]
+fn test_rationale_node_connects_via_rationale_for_edge() {
+    let source = r#"def validate(input):
+    """Validate input against the schema rules."""
+    return True
+"#;
+    let result = parse("py", source, "validate_py");
+
+    let rationale_edges: Vec<_> = result
+        .edges
+        .iter()
+        .filter(|(_, _, e)| e.kind == graphify_rs::graph::EdgeKind::RationaleFor)
+        .collect();
+    assert!(
+        !rationale_edges.is_empty(),
+        "Docstring should produce RationaleFor edge"
+    );
+    // Edge should connect rationale node to its parent function
+    let (from, to, edge) = &rationale_edges[0];
+    assert!(
+        from.contains("doc") || to.contains("validate"),
+        "RationaleFor edge should connect docstring to function"
+    );
+    assert_eq!(edge.confidence, graphify_rs::graph::Confidence::Extracted);
+}
+
+#[test]
+fn test_rationale_node_kind_is_rationale() {
+    let source = r#"class Config:
+    """Configuration manager for the application."""
+    pass
+"#;
+    let result = parse("py", source, "config_py");
+    let rationale_nodes: Vec<_> = result
+        .nodes
+        .iter()
+        .filter(|n| n.kind == graphify_rs::graph::NodeKind::Rationale)
+        .collect();
+    assert!(
+        !rationale_nodes.is_empty(),
+        "Class docstring should produce Rationale node"
+    );
+    assert_eq!(rationale_nodes[0].kind, graphify_rs::graph::NodeKind::Rationale);
+}

@@ -191,10 +191,24 @@ fn test_export_obsidian() {
 
     // Should create directory with index.md
     assert!(output.join("index.md").exists(), "Should have index.md");
-    // Should have community files
+    // Should have community files (prefixed with _COMMUNITY_)
+    let entries: Vec<_> = std::fs::read_dir(&output)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("_COMMUNITY_")
+        })
+        .collect();
     assert!(
-        output.join("Community_0.md").exists(),
-        "Should have Community_0.md"
+        !entries.is_empty(),
+        "Should have at least one _COMMUNITY_ file"
+    );
+    // Should have .obsidian/graph.json
+    assert!(
+        output.join(".obsidian").join("graph.json").exists(),
+        "Should have .obsidian/graph.json"
     );
 }
 
@@ -209,15 +223,112 @@ fn test_export_obsidian_node_files() {
     // index.md should contain wiki links to communities
     let index = std::fs::read_to_string(output.join("index.md")).unwrap();
     assert!(
-        index.contains("[[Community_0]]"),
-        "Index should link to communities"
+        index.contains("[[_COMMUNITY_"),
+        "Index should link to community files with _COMMUNITY_ prefix"
     );
 
-    // Community file should have wiki links to members
-    let comm0 = std::fs::read_to_string(output.join("Community_0.md")).unwrap();
+    // Find first community file and verify it has wiki links + metadata
+    let comm_file = std::fs::read_dir(&output)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .find(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("_COMMUNITY_")
+        })
+        .expect("Should have at least one community file");
+    let comm_content = std::fs::read_to_string(comm_file.path()).unwrap();
     assert!(
-        comm0.contains("[["),
+        comm_content.contains("[["),
         "Community file should have wiki links"
+    );
+    // Should have YAML frontmatter
+    assert!(
+        comm_content.starts_with("---"),
+        "Community file should have YAML frontmatter"
+    );
+    // Should have Dataview query
+    assert!(
+        comm_content.contains("```dataview"),
+        "Community file should have Dataview query"
+    );
+}
+
+#[test]
+fn test_export_obsidian_frontmatter_and_tags() {
+    let dir = TempDir::new().unwrap();
+    let output = dir.path().join("vault");
+    let graph = build_test_graph();
+
+    export_graph(&graph, &ExportFormat::Obsidian, &output).unwrap();
+
+    // God-node files should have YAML frontmatter with tags
+    let god_file = std::fs::read_dir(&output)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .find(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            name.ends_with(".md")
+                && !name.starts_with("_COMMUNITY_")
+                && name != "index.md"
+        })
+        .expect("Should have at least one god-node file");
+    let content = std::fs::read_to_string(god_file.path()).unwrap();
+
+    // YAML frontmatter
+    assert!(content.starts_with("---"), "Should start with YAML frontmatter");
+    assert!(content.contains("source_file:"), "Should have source_file in frontmatter");
+    assert!(content.contains("type:"), "Should have type in frontmatter");
+    assert!(content.contains("community:"), "Should have community in frontmatter");
+    assert!(content.contains("tags:"), "Should have tags in frontmatter");
+    assert!(content.contains("graphify/"), "Should have graphify/ tags");
+    assert!(content.contains("community/"), "Should have community/ tags");
+}
+
+#[test]
+fn test_export_obsidian_graph_json() {
+    let dir = TempDir::new().unwrap();
+    let output = dir.path().join("vault");
+    let graph = build_test_graph();
+
+    export_graph(&graph, &ExportFormat::Obsidian, &output).unwrap();
+
+    // .obsidian/graph.json should exist and be valid JSON
+    let graph_json_path = output.join(".obsidian").join("graph.json");
+    assert!(graph_json_path.exists(), ".obsidian/graph.json should exist");
+
+    let content = std::fs::read_to_string(&graph_json_path).unwrap();
+    let json: serde_json::Value = serde_json::from_str(&content).unwrap();
+    assert!(
+        json["colorGroups"].is_array(),
+        "graph.json should have colorGroups array"
+    );
+}
+
+#[test]
+fn test_export_obsidian_inter_community_edges() {
+    let dir = TempDir::new().unwrap();
+    let output = dir.path().join("vault");
+    let graph = build_test_graph();
+
+    export_graph(&graph, &ExportFormat::Obsidian, &output).unwrap();
+
+    // At least one community file should have inter-community edges
+    // (index_ts in comm 1 connects to lib_rs in comm 0)
+    let mut found_cross_edges = false;
+    for entry in std::fs::read_dir(&output).unwrap().filter_map(|e| e.ok()) {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with("_COMMUNITY_") {
+            let content = std::fs::read_to_string(entry.path()).unwrap();
+            if content.contains("Connections to other communities") {
+                found_cross_edges = true;
+                break;
+            }
+        }
+    }
+    assert!(
+        found_cross_edges,
+        "At least one community should show inter-community edges"
     );
 }
 

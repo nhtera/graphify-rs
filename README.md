@@ -121,23 +121,23 @@ src/
 ├── commands/            # One module per subcommand
 │   ├── build.rs         # File discovery + hashing + graph creation
 │   ├── build_discovery.rs  # File traversal, classification, filtering
-│   ├── add.rs           # URL/file/paper ingestion (planned)
-│   ├── query.rs         # Graph querying (planned)
-│   ├── report.rs        # GRAPH_REPORT.md generation (planned)
-│   ├── watch.rs         # File watcher (planned)
-│   ├── spec.rs          # Wiki ingestion (planned)
-│   ├── lint.rs          # Graph health checks (planned)
-│   └── export.rs        # Multi-format export (planned)
+│   ├── add.rs           # URL/file/paper ingestion
+│   ├── query/           # Graph querying (search, path, explain)
+│   ├── report.rs        # GRAPH_REPORT.md generation
+│   ├── watch.rs         # File watcher (incremental rebuild)
+│   ├── spec.rs          # Wiki structure generation
+│   ├── lint.rs          # Graph health checks (--fix)
+│   └── export.rs        # Multi-format export (7 formats)
 ├── graph/               # Core graph types + KnowledgeGraph wrapper
 │   ├── mod.rs           # KnowledgeGraph (petgraph StableDiGraph)
 │   └── types.rs         # Node, Edge, NodeKind, EdgeKind, Confidence
-├── parser/              # Tree-sitter + format parsers (planned)
-├── llm/                 # LLM integration (planned)
-├── ingest/              # Incremental ingestion engine (planned)
-├── cluster/             # Leiden clustering (planned)
-├── report/              # Report generation logic (planned)
-├── export/              # Export format implementations (planned)
-└── utils/               # Shared utilities (planned)
+├── parser/              # Tree-sitter AST parsers (19 languages)
+├── llm/                 # LLM integration (Anthropic + OpenAI)
+├── ingest/              # Ingestion engine (URL, arXiv, tweet, PDF, DOCX)
+├── cluster/             # Louvain community detection
+├── report/              # Report generation (god nodes, surprising, gaps, questions)
+├── export/              # Export formats (JSON, HTML, Obsidian, GraphML, SVG, Neo4j, Canvas)
+└── utils/               # Shared utilities (tokenizer, hashing)
 ```
 
 ### Graph Model
@@ -194,20 +194,24 @@ The project includes a comprehensive test suite:
 - **File classification** — Markdown, Rust, unknown extensions
 - **Sensitive file filtering** — Env files, credentials detection
 
-### E2E Tests (97 active, 99 planned)
-15 test modules covering:
+### E2E Tests (483 active, 15 ignored)
+22 test modules covering:
 - **CLI** — Argument parsing, help output, error handling
 - **Build command** — File discovery, hashing, graph node creation, incremental mode
-- **Add command** — URL/file/paper ingestion (planned)
-- **Query command** — Graph traversal, search queries (partial)
-- **Report generation** — God nodes, surprising connections, communities (planned)
-- **Export formats** — JSON, HTML, Obsidian, GraphML, Neo4j (partial)
-- **Graph operations** — Node/edge management, clustering
+- **Add command** — URL/file/paper ingestion
+- **Query command** — Graph traversal, search, path finding, explain
+- **Report generation** — God nodes, surprising connections, communities, gaps, questions
+- **Export formats** — JSON, HTML, Obsidian, GraphML, Neo4j, SVG, Canvas
+- **Graph operations** — Node/edge management, hyperedges, JSON round-trip
+- **Confidence** — Score propagation, serde naming, export preservation
+- **Semantic** — Similarity edges, surprise scoring, cross-community detection
+- **Multilang** — Cross-language parsing, clustering, reports
+- **LLM integration** — Anthropic/OpenAI extraction, error handling, response parsing
 - **Configuration** — TOML parsing, CLI override precedence
 - **Security** — Sensitive file filtering, path traversal prevention, URL validation
-- **Watch mode** — Incremental file change detection (planned)
+- **Watch mode** — Incremental file change detection
 - **Lint** — Graph consistency checks
-- **Parser integration** — Multi-language code parsing (partial)
+- **Parser integration** — 19-language code parsing, rationale extraction
 
 ### Test Infrastructure
 - **shared helpers** — `tests/common/mod.rs` with setup/teardown utilities

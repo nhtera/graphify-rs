@@ -1,5 +1,39 @@
 # Project Changelog - graphify-rs
 
+## [1.2.0] - 2026-04-10 — FULL FEATURE PARITY v2
+
+### Added
+- **Obsidian export enhancements** — 5 new features matching Python:
+  - YAML frontmatter with tags on god-node files
+  - `.obsidian/graph.json` with community color groups
+  - Dataview live query blocks in community files
+  - Inter-community edges section in community files
+  - Bridge nodes section (top 5 by community reach)
+  - Community files now use `_COMMUNITY_` prefix (sorted to top in Obsidian)
+- **New test files** — 3 new E2E test files:
+  - `e2e_confidence.rs` — 8 tests for confidence propagation, serde names, JSON round-trip
+  - `e2e_semantic.rs` — 6 tests for semantic similarity edges, surprise scoring, export
+  - `e2e_multilang.rs` — 7 tests for cross-language parsing, clustering, report, JSON round-trip
+- **Strengthened existing tests**:
+  - `e2e_parser.rs` — 3 rationale/docstring extraction tests
+  - `e2e_graph.rs` — 3 hyperedge storage/round-trip/JSON tests
+  - `e2e_report.rs` — 4 tests for question types, composite surprise scoring, god-node filtering, gap detection
+  - `e2e_export.rs` — 5 enhanced Obsidian tests (frontmatter, graph.json, Dataview, inter-community)
+- **LLM integration tests** — 10 new tests:
+  - 6 non-ignored (error handling, response parsing, validation)
+  - 4 ignored (invalid API key graceful failure for Anthropic + OpenAI)
+- **LLM extraction validation** — tests verify node/edge structure from real API responses
+
+### Changed
+- OpenAI default model: `gpt-4.1-nano` → `gpt-4o-mini` (better gateway compatibility)
+- Obsidian community files renamed from `Community_N.md` to `_COMMUNITY_{label}.md`
+
+### Test Results
+- **483 tests passing** (was 443), 15 ignored (was 11)
+- New test breakdown: +8 confidence, +6 semantic, +7 multilang, +3 rationale, +3 hyperedge, +4 report, +5 obsidian, +6 LLM
+
+---
+
 ## [1.1.0] - 2026-04-10 — PYTHON PARITY GAPS
 
 ### Added

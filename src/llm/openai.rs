@@ -41,7 +41,7 @@ impl OpenAiClient {
 
         let model = config.model.as_deref()
             .or_else(|| std::env::var("OPENAI_MODEL").ok().map(|s| Box::leak(s.into_boxed_str()) as &str))
-            .unwrap_or("gpt-4.1-nano");
+            .unwrap_or("gpt-4o-mini");
 
         Ok(Self {
             http,

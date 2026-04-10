@@ -49,7 +49,7 @@ Enhanced Graph ───────────────→ 5. CLUSTERING (P
 Clustered Graph ───────────────→ 6. Export (Phase 4) ✅
                                ├─ JSON (full graph with metadata)
                                ├─ HTML (interactive vis.js visualization)
-                               ├─ Obsidian (markdown vault format)
+                               ├─ Obsidian (full vault: YAML frontmatter, Dataview, graph.json)
                                ├─ GraphML (Neo4j import)
                                ├─ SVG (static diagram via graphviz)
                                └─ Neo4j (Cypher script)
@@ -57,10 +57,10 @@ Clustered Graph ───────────────→ 6. Export (Phas
 Exported Data ─────────────────→ 7. Report Generation (Phase 5) ✅
                                ├─ God nodes (degree/betweenness/PageRank)
                                ├─ Community summaries (cohesion, major entities)
-                               ├─ Surprising connections (cross-community edges)
-                               ├─ Suggested questions (discovery-driven + template-based)
+                               ├─ Surprising connections (8-factor composite scoring)
+                               ├─ Suggested questions (4 discovery walkers + templates)
                                ├─ Graph diff / snapshot comparison (--diff flag)
-                               └─ Gap detection (isolated nodes, ambiguity)
+                               └─ Gap detection (isolated, thin communities, ambiguity)
     ↓
 graph_data/
 ├─ graph.json
@@ -99,13 +99,12 @@ graph_data/
                      GraphML/              Communities,
                     Obsidian/SVG)          Gaps)
                        ↓
-                   Phase 9 ⧖
+                   Phase 9 ✅
                    Add Command &
                    Incremental
-                  ← (blocked by Phase 10)
 ```
 
-**Legend:** ✅ Complete | ⏳ In Progress
+**Legend:** ✅ Complete | ⏳ In Progress (LLM pipeline integration deferred)
 
 ## Core Data Structures
 
@@ -224,8 +223,10 @@ INPUT: KnowledgeGraph with parser edges + non-code files
    ├─ User prompt: document content (truncated at 100K chars)
    └─ JSON response format for structured extraction
 
-4. API CALL (Claude via Anthropic)
-   ├─ Send to ANTHROPIC_API_KEY endpoint
+4. API CALL (Anthropic or OpenAI)
+   ├─ Anthropic: Claude via ANTHROPIC_API_KEY endpoint
+   ├─ OpenAI: GPT via OPENAI_API_KEY endpoint (default: gpt-4o-mini)
+   ├─ Custom base URLs supported (e.g., pikaai.xyz gateway)
    ├─ Retry logic: 429/5xx with exponential backoff (3 retries)
    ├─ Timeout: 30s per request
    └─ Token tracking for budget management
@@ -233,6 +234,7 @@ INPUT: KnowledgeGraph with parser edges + non-code files
 5. RESPONSE PARSING
    ├─ Extract JSON response
    ├─ Validate node/edge structure
+   ├─ Support hyperedges (3+ node groupings)
    ├─ Tag confidence (Inferred, 0.4-0.9)
    └─ Handle parse errors gracefully
 
@@ -261,14 +263,24 @@ pub trait LlmClient {
 pub struct AnthropicClient;
 /// Claude API implementation via reqwest
 
+pub struct OpenAiClient;
+/// OpenAI/GPT API implementation via reqwest (default: gpt-4o-mini)
+/// Supports custom base_url for gateway proxies
+
 pub enum ExtractionMode {
     Normal,    // Conservative extraction
     Deep,      // Aggressive inference
 }
 
 pub struct ExtractionResult {
-    pub nodes: Vec<(String, String)>,     // (id, name)
+    pub nodes: Vec<(String, String)>,          // (id, name)
     pub edges: Vec<(String, String, String)>,  // (source, target, kind)
+    pub hyperedges: Vec<Hyperedge>,            // 3+ node groupings
+}
+
+pub struct Hyperedge {
+    pub nodes: Vec<String>,   // participating node IDs
+    pub label: String,        // relationship label
 }
 ```
 
@@ -276,9 +288,9 @@ pub struct ExtractionResult {
 
 ```toml
 [llm]
-api_key = "sk-ant-..."          # or env var ANTHROPIC_API_KEY
-model = "claude-3-5-sonnet"     # default, configurable
-base_url = "https://api.anthropic.com"  # customizable
+api_key = "sk-ant-..."          # or env var ANTHROPIC_API_KEY / OPENAI_API_KEY
+model = "claude-3-5-sonnet"     # Anthropic default (OpenAI: gpt-4o-mini)
+base_url = "https://api.anthropic.com"  # customizable for proxy gateways
 max_tokens = 2048               # response limit
 ```
 
@@ -371,25 +383,29 @@ info!(
 
 ## Test Coverage
 
-### Test Modules (443 tests)
+### Test Modules (483 tests)
 
 | Module | Tests | Status |
 |--------|-------|--------|
 | Unit tests | 198 | ✅ |
 | `e2e_cli.rs` | 14 | ✅ |
 | `e2e_build.rs` | 16 | ✅ |
-| `e2e_parser.rs` | 25 | ✅ (1 ignored) |
+| `e2e_parser.rs` | 18 | ✅ (1 ignored) |
 | `e2e_clustering.rs` | 16 | ✅ |
-| `e2e_export.rs` | 14 | ✅ |
-| `e2e_report.rs` | 13 | ✅ |
+| `e2e_export.rs` | 17 | ✅ |
+| `e2e_report.rs` | 17 | ✅ |
 | `e2e_query.rs` | 10 | ✅ |
 | `e2e_lint.rs` | 15 | ✅ |
 | `e2e_watch.rs` | 13 | ✅ |
 | `e2e_add.rs` | 7 | ✅ (3 network-ignored) |
 | `e2e_incremental.rs` | 5 | ✅ (1 ignored) |
 | `e2e_pipeline.rs` | 3 | ✅ |
-| `e2e_llm_integration.rs` | 0 | (5 ignored, require API keys) |
-| **TOTAL** | **443** | ✅ |
+| `e2e_graph.rs` | 33 | ✅ |
+| `e2e_confidence.rs` | 8 | ✅ |
+| `e2e_semantic.rs` | 6 | ✅ |
+| `e2e_multilang.rs` | 7 | ✅ |
+| `e2e_llm_integration.rs` | 6 | ✅ (9 ignored, require API keys) |
+| **TOTAL** | **483** | ✅ **15 ignored** |
 
 ## Error Handling
 
@@ -398,16 +414,39 @@ info!(
 - **Strategy:** Log and skip on parse errors, halt on critical I/O failures
 - **User feedback:** Progress bars, summary statistics, detailed error messages
 
+## Obsidian Export Architecture
+
+The Obsidian export (`src/export/obsidian.rs`) generates a full vault:
+
+```
+graph.obsidian/
+├─ .obsidian/
+│  └─ graph.json           # Community color groups from COMMUNITY_PALETTE
+├─ _COMMUNITY_{label}.md   # Per-community articles with:
+│  ├─ Node listing          #   All nodes in community
+│  ├─ Dataview queries      #   Live queries for god nodes, edges
+│  ├─ Inter-community edges #   Cross-community connections
+│  └─ Bridge nodes          #   Top 5 by community reach
+├─ {god_node}.md            # YAML frontmatter:
+│  ├─ source_file, type     #   tags: graphify/{kind}, community/{label}
+│  ├─ community, location   #   Inline tags at bottom
+│  └─ Connections           #   Wiki-linked neighbors
+└─ index.md                 # Overview with community links
+```
+
 ## Future Enhancements
 
 ### LLM Pipeline Integration (Next Priority)
-- Full integration of LLM extraction into `build` command
+- Full integration of LLM extraction into `build` command pipeline
 - Semantic cache for incremental LLM extraction
 - Local model support (llama.cpp / candle)
+
+### Streaming Export
+- For 100K+ node graphs, streaming JSON/HTML writers
 
 ### Vision Support
 - Image/diagram parsing via vision models
 - Screenshot-to-graph extraction
 
 ### Additional Languages
-- Haskell, D, Dart, etc. via tree-sitter
+- Haskell, OCaml, Dart, etc. via tree-sitter
