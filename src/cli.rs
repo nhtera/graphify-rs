@@ -5,7 +5,7 @@ use clap::{Parser, Subcommand};
 use crate::commands::{
     add::AddArgs, bench::BenchArgs, build::BuildArgs, export::ExportArgs, hooks::HooksArgs,
     install::InstallArgs, lint::LintArgs, query::QueryArgs, report::ReportArgs, serve::ServeArgs,
-    spec::SpecArgs, validate::ValidateArgs, watch::WatchArgs,
+    spec::SpecArgs, uninstall::UninstallArgs, validate::ValidateArgs, watch::WatchArgs,
 };
 
 #[derive(Parser, Debug)]
@@ -42,6 +42,8 @@ pub enum Commands {
     Hooks(HooksArgs),
     /// Install graphify for AI coding platforms
     Install(InstallArgs),
+    /// Uninstall graphify from AI coding platforms
+    Uninstall(UninstallArgs),
     /// Start MCP server (stdin/stdout JSON-RPC)
     Serve(ServeArgs),
     /// Benchmark graph query efficiency vs raw corpus

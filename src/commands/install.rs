@@ -4,7 +4,9 @@
 //! to the project's agent file (CLAUDE.md or AGENTS.md). Idempotent via
 //! HTML comment markers.
 
-use crate::commands::install_templates::{AGENT_SNIPPET, MARKER, SKILL_TEMPLATE};
+use crate::commands::install_templates::{
+    AGENT_SNIPPET, CURSOR_RULE_TEMPLATE, MARKER, SKILL_TEMPLATE,
+};
 use std::path::{Path, PathBuf};
 
 /// Arguments for the `install` subcommand.
@@ -15,7 +17,7 @@ pub struct InstallArgs {
     pub platform: InstallPlatform,
 }
 
-#[derive(clap::Subcommand, Debug)]
+#[derive(clap::Subcommand, Debug, Clone)]
 pub enum InstallPlatform {
     /// Install for Claude Code (Anthropic)
     Claude,
@@ -25,28 +27,48 @@ pub enum InstallPlatform {
     Opencode,
     /// Install for Claw
     Claw,
-    /// Install for Droid
+    /// Install for Droid (Factory)
     Droid,
     /// Install for Windows (AppData)
     Windows,
     /// Install for Cursor
     Cursor,
+    /// Install for Gemini CLI
+    Gemini,
     /// Install for Trae
     Trae,
     /// Install for Trae CN
     TraeCn,
 }
 
-struct PlatformConfig {
-    /// Relative path from home dir to skill directory.
-    skill_dir: &'static str,
-    /// Agent file name in project root.
-    agent_file: &'static str,
-    /// Display name for messages.
-    name: &'static str,
+impl InstallPlatform {
+    /// Map enum variant to the platform key string used in PLATFORMS lookup.
+    pub fn key(&self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::Opencode => "opencode",
+            Self::Claw => "claw",
+            Self::Droid => "droid",
+            Self::Windows => "windows",
+            Self::Cursor => "cursor",
+            Self::Gemini => "gemini",
+            Self::Trae => "trae",
+            Self::TraeCn => "trae-cn",
+        }
+    }
 }
 
-const PLATFORMS: &[(&str, PlatformConfig)] = &[
+pub(crate) struct PlatformConfig {
+    /// Relative path from home dir to skill directory.
+    pub skill_dir: &'static str,
+    /// Agent file name in project root.
+    pub agent_file: &'static str,
+    /// Display name for messages.
+    pub name: &'static str,
+}
+
+pub(crate) const PLATFORMS: &[(&str, PlatformConfig)] = &[
     ("claude", PlatformConfig {
         skill_dir: ".claude/skills/graphify",
         agent_file: "CLAUDE.md",
@@ -68,9 +90,9 @@ const PLATFORMS: &[(&str, PlatformConfig)] = &[
         name: "Claw",
     }),
     ("droid", PlatformConfig {
-        skill_dir: ".droid/skills/graphify",
+        skill_dir: ".factory/skills/graphify",
         agent_file: "AGENTS.md",
-        name: "Droid",
+        name: "Factory Droid",
     }),
     ("windows", PlatformConfig {
         skill_dir: ".config/graphify/skills",
@@ -78,9 +100,14 @@ const PLATFORMS: &[(&str, PlatformConfig)] = &[
         name: "Windows",
     }),
     ("cursor", PlatformConfig {
-        skill_dir: ".cursor/skills/graphify",
-        agent_file: "AGENTS.md",
+        skill_dir: ".cursor/rules",
+        agent_file: "",
         name: "Cursor",
+    }),
+    ("gemini", PlatformConfig {
+        skill_dir: ".gemini/skills/graphify",
+        agent_file: "GEMINI.md",
+        name: "Gemini CLI",
     }),
     ("trae", PlatformConfig {
         skill_dir: ".trae/skills/graphify",
@@ -95,17 +122,12 @@ const PLATFORMS: &[(&str, PlatformConfig)] = &[
 ];
 
 pub async fn run(args: InstallArgs) -> anyhow::Result<()> {
-    let key = match args.platform {
-        InstallPlatform::Claude => "claude",
-        InstallPlatform::Codex => "codex",
-        InstallPlatform::Opencode => "opencode",
-        InstallPlatform::Claw => "claw",
-        InstallPlatform::Droid => "droid",
-        InstallPlatform::Windows => "windows",
-        InstallPlatform::Cursor => "cursor",
-        InstallPlatform::Trae => "trae",
-        InstallPlatform::TraeCn => "trae-cn",
-    };
+    let key = args.platform.key();
+
+    // Cursor is special — writes .cursor/rules/graphify.mdc, no skill dir or AGENTS.md.
+    if key == "cursor" {
+        return install_cursor();
+    }
 
     let config = PLATFORMS
         .iter()
@@ -133,17 +155,33 @@ pub async fn run(args: InstallArgs) -> anyhow::Result<()> {
     std::fs::write(&version_path, env!("CARGO_PKG_VERSION"))?;
 
     // 3. Append to agent file (idempotent)
-    let agent_path = PathBuf::from(config.agent_file);
-    append_if_missing(&agent_path, AGENT_SNIPPET, MARKER)?;
+    if !config.agent_file.is_empty() {
+        let agent_path = PathBuf::from(config.agent_file);
+        append_if_missing(&agent_path, AGENT_SNIPPET, MARKER)?;
+        println!("  Agent:  {}", agent_path.display());
+    }
+
+    // 4. Platform-specific hooks/configs
+    crate::commands::install_hooks::post_install(key)?;
 
     println!("✓ Installed graphify for {} (v{})", config.name, env!("CARGO_PKG_VERSION"));
     println!("  Skill:  {}", skill_path.display());
-    println!("  Agent:  {}", agent_path.display());
+    Ok(())
+}
+
+/// Install Cursor rule: writes .cursor/rules/graphify.mdc with alwaysApply frontmatter.
+fn install_cursor() -> anyhow::Result<()> {
+    let rules_dir = PathBuf::from(".cursor/rules");
+    std::fs::create_dir_all(&rules_dir)?;
+    let rule_path = rules_dir.join("graphify.mdc");
+    std::fs::write(&rule_path, CURSOR_RULE_TEMPLATE)?;
+    println!("✓ Installed graphify for Cursor");
+    println!("  Rule:   {}", rule_path.display());
     Ok(())
 }
 
 /// Append snippet to a file if the marker is not already present.
-fn append_if_missing(path: &Path, snippet: &str, marker: &str) -> anyhow::Result<()> {
+pub(crate) fn append_if_missing(path: &Path, snippet: &str, marker: &str) -> anyhow::Result<()> {
     let existing = std::fs::read_to_string(path).unwrap_or_default();
     if existing.contains(marker) {
         println!("  (agent file already contains graphify section, skipping)");

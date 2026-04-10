@@ -21,6 +21,7 @@ async fn main() -> anyhow::Result<()> {
         Commands::Export(args) => graphify_rs::commands::export::run(args).await,
         Commands::Hooks(args) => graphify_rs::commands::hooks::run(args).await,
         Commands::Install(args) => graphify_rs::commands::install::run(args).await,
+        Commands::Uninstall(args) => graphify_rs::commands::uninstall::run(args).await,
         Commands::Serve(args) => graphify_rs::commands::serve::run(args).await,
         Commands::Bench(args) => graphify_rs::commands::bench::run(args).await,
         Commands::Validate(args) => graphify_rs::commands::validate::run(args).await,
