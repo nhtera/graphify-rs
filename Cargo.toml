@@ -78,6 +78,10 @@ strsim = "0.11"
 # Async concurrency primitives
 futures = "0.3"
 
+# MCP server (official SDK)
+rmcp = { version = "0.3", features = ["server", "macros", "transport-io"] }
+schemars = "0.8"
+
 # File watching
 notify-debouncer-mini = "0.7"
 

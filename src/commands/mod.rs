@@ -19,7 +19,6 @@ pub mod query;
 pub mod report;
 pub mod save_result;
 pub mod serve;
-pub mod serve_tools;
 pub mod spec;
 pub mod spec_community;
 pub mod spec_god_node;
