@@ -116,20 +116,31 @@ pub fn discover_files(root: &Path, follow_symlinks: bool) -> anyhow::Result<Vec<
     Ok(files)
 }
 
-/// Load ignore patterns from `.graphifyignore` files — project root + ancestor directories.
+/// Load ignore patterns from ignore files — project root + ancestor directories.
+/// Uses `.graphifyignore` if it exists at the project root; otherwise falls back to `.gitignore`.
+/// The same filename is used consistently at every directory level during the ancestor walk.
 /// Walks up from root until `.git` boundary or filesystem root.
 fn load_ignore_patterns(root: &Path) -> Vec<Pattern> {
+    // Determine which ignore file to use based on project root.
+    let ignore_filename = if root.join(".graphifyignore").exists() {
+        ".graphifyignore"
+    } else {
+        ".gitignore"
+    };
+
+    tracing::debug!("Using ignore file: {}", ignore_filename);
+
     let mut raw_patterns = Vec::new();
 
     // Load from project root first.
-    if let Ok(content) = std::fs::read_to_string(root.join(".graphifyignore")) {
+    if let Ok(content) = std::fs::read_to_string(root.join(ignore_filename)) {
         raw_patterns.extend(parse_ignore_lines(&content));
     }
 
     // Walk up ancestors until .git or filesystem root.
     let mut dir = root.parent();
     while let Some(parent) = dir {
-        if let Ok(content) = std::fs::read_to_string(parent.join(".graphifyignore")) {
+        if let Ok(content) = std::fs::read_to_string(parent.join(ignore_filename)) {
             raw_patterns.extend(parse_ignore_lines(&content));
         }
         // Stop at .git boundary (monorepo root).
@@ -143,7 +154,7 @@ fn load_ignore_patterns(root: &Path) -> Vec<Pattern> {
         .into_iter()
         .filter_map(|line| {
             Pattern::new(&line)
-                .map_err(|e| tracing::warn!("Invalid .graphifyignore pattern '{line}': {e}"))
+                .map_err(|e| tracing::warn!("Invalid ignore pattern '{line}': {e}"))
                 .ok()
         })
         .collect()
@@ -409,5 +420,73 @@ mod tests {
         // Exactly 2 signals — below threshold
         let borderline = "This mentions arxiv and has a doi: reference.";
         assert!(!is_paper(borderline), "2 signals should not trigger paper detection");
+    }
+
+    #[test]
+    fn test_gitignore_fallback() {
+        // No .graphifyignore present — should fall back to .gitignore patterns.
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+
+        // Write a .gitignore that ignores files inside an ignored_dir/
+        std::fs::write(root.join(".gitignore"), "ignored_dir/*\n").unwrap();
+
+        // Create a file inside ignored_dir/ and one outside.
+        let ignored = root.join("ignored_dir");
+        std::fs::create_dir_all(&ignored).unwrap();
+        std::fs::write(ignored.join("lib.rs"), "// should be ignored").unwrap();
+        std::fs::write(root.join("main.rs"), "fn main() {}").unwrap();
+
+        let patterns = load_ignore_patterns(root);
+        assert!(!patterns.is_empty(), "should load patterns from .gitignore");
+
+        let ignored_file = ignored.join("lib.rs");
+        assert!(
+            matches_ignore_pattern(&ignored_file, root, &patterns),
+            "ignored_dir/lib.rs should be ignored via .gitignore fallback"
+        );
+
+        let main_file = root.join("main.rs");
+        assert!(
+            !matches_ignore_pattern(&main_file, root, &patterns),
+            "main.rs should NOT be ignored"
+        );
+    }
+
+    #[test]
+    fn test_graphifyignore_takes_precedence() {
+        // Both .graphifyignore and .gitignore present — only .graphifyignore patterns apply.
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+
+        // .graphifyignore ignores gen/*, .gitignore ignores src_other/*
+        std::fs::write(root.join(".graphifyignore"), "gen/*\n").unwrap();
+        std::fs::write(root.join(".gitignore"), "src_other/*\n").unwrap();
+
+        // Create files in both directories.
+        let gen_dir = root.join("gen");
+        let other_dir = root.join("src_other");
+        std::fs::create_dir_all(&gen_dir).unwrap();
+        std::fs::create_dir_all(&other_dir).unwrap();
+        std::fs::write(gen_dir.join("output.rs"), "// generated").unwrap();
+        std::fs::write(other_dir.join("lib.rs"), "// other").unwrap();
+        std::fs::write(root.join("main.rs"), "fn main() {}").unwrap();
+
+        let patterns = load_ignore_patterns(root);
+        assert!(!patterns.is_empty(), "should load patterns from .graphifyignore");
+
+        // gen/ must be ignored (from .graphifyignore)
+        let gen_file = gen_dir.join("output.rs");
+        assert!(
+            matches_ignore_pattern(&gen_file, root, &patterns),
+            "gen/output.rs should be ignored via .graphifyignore"
+        );
+
+        // src_other/ must NOT be ignored (.gitignore should not be consulted)
+        let other_file = other_dir.join("lib.rs");
+        assert!(
+            !matches_ignore_pattern(&other_file, root, &patterns),
+            "src_other/lib.rs should NOT be ignored when .graphifyignore takes precedence"
+        );
     }
 }
