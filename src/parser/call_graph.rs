@@ -399,41 +399,86 @@ pub fn resolve_cross_file_imports(
         }
     }
 
-    // Pass 1b: Build file_node_id → {lowercase_label → symbol_node_id}.
+    // Pass 1b: Build source_file → {lowercase_label → symbol_node_id}.
+    // Also index by file_node_id for symbol-level import resolution.
     let mut symbol_map: HashMap<String, HashMap<String, String>> = HashMap::new();
     for node in graph.inner().node_weights() {
         if node.kind == NodeKind::Code {
             if let Some(sf) = &node.source_file {
+                let entry = (node.label.to_lowercase(), node.id.clone());
                 symbol_map
                     .entry(sf.clone())
                     .or_default()
-                    .insert(node.label.to_lowercase(), node.id.clone());
+                    .insert(entry.0.clone(), entry.1.clone());
+                // Also key by file_node_id (e.g., "validator_py") for import resolution
+                let file_id_key = sf.replace(['/', '\\', '.'], "_").to_lowercase();
+                symbol_map
+                    .entry(file_id_key)
+                    .or_default()
+                    .insert(entry.0, entry.1);
             }
         }
     }
 
     // Pass 2: Resolve import edges — both from graph AND unresolved imports.
-    // Collect existing import edges from graph.
+    // Collect existing import/uses edges from graph.
     let edges_snapshot: Vec<(String, String, EdgeKind)> = graph
         .edges()
         .iter()
-        .filter(|(_, _, e)| e.kind == EdgeKind::Imports || e.kind == EdgeKind::ImportsFrom)
+        .filter(|(_, _, e)| {
+            e.kind == EdgeKind::Imports
+                || e.kind == EdgeKind::ImportsFrom
+                || e.kind == EdgeKind::Uses
+        })
         .map(|(src, tgt, e)| (src.to_string(), tgt.to_string(), e.kind.clone()))
         .collect();
 
     // Also include unresolved imports from AST parsing (targets didn't exist as nodes).
-    let mut all_imports: Vec<(String, String)> = edges_snapshot
-        .iter()
-        .map(|(src, tgt, _)| (src.clone(), tgt.clone()))
-        .collect();
+    let mut all_imports: Vec<(String, String, EdgeKind)> = edges_snapshot;
     for imp in unresolved_imports {
-        all_imports.push((imp.from_id.clone(), imp.target_module.clone()));
+        all_imports.push((
+            imp.from_id.clone(),
+            imp.target_module.clone(),
+            imp.edge.kind.clone(),
+        ));
     }
 
     let mut new_edges: Vec<(String, String, Edge)> = Vec::new();
     let mut seen: HashSet<(String, String)> = HashSet::new();
 
-    for (src_id, target_id) in &all_imports {
+    for (src_id, target_id, edge_kind) in &all_imports {
+        // Uses edges go through symbol-level resolution only (not file-level).
+        if *edge_kind == EdgeKind::Uses {
+            // Symbol-level: target is "module_symbolname", resolve to actual symbol node.
+            for (stem, file_id) in &module_map {
+                let prefix = format!("{stem}_");
+                if let Some(symbol_part) = target_id.strip_prefix(&prefix) {
+                    if let Some(symbols) = symbol_map.get(file_id.as_str()) {
+                        if let Some(symbol_node_id) = symbols.get(symbol_part) {
+                            let pair = (src_id.clone(), symbol_node_id.clone());
+                            if !seen.contains(&pair) {
+                                seen.insert(pair);
+                                new_edges.push((
+                                    src_id.clone(),
+                                    symbol_node_id.clone(),
+                                    Edge {
+                                        kind: EdgeKind::Uses,
+                                        confidence: Confidence::Inferred,
+                                        confidence_score: 0.5,
+                                        weight: 0.5,
+                                        source_file: None,
+                                        source_location: None,
+                                    },
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+
+        // Import edges: resolve module name to file node.
         // The target_id from import extraction is a lowercased module name like
         // "storage", "collections_ordereddict", or "os". Match against module stems.
 
@@ -458,36 +503,6 @@ pub fn resolve_cross_file_imports(
                 }
             }
             continue;
-        }
-
-        // Try symbol-level match: split target_id by "_" and check if last segment
-        // matches a symbol in a known module. E.g., "collections_ordereddict" →
-        // module "collections", symbol "ordereddict".
-        for (stem, file_id) in &module_map {
-            // Check if target starts with stem (module part) and has a symbol after.
-            let prefix = format!("{stem}_");
-            if let Some(symbol_part) = target_id.strip_prefix(&prefix) {
-                if let Some(symbols) = symbol_map.get(file_id.as_str()) {
-                    if let Some(symbol_node_id) = symbols.get(symbol_part) {
-                        let pair = (src_id.clone(), symbol_node_id.clone());
-                        if !seen.contains(&pair) {
-                            seen.insert(pair);
-                            new_edges.push((
-                                src_id.clone(),
-                                symbol_node_id.clone(),
-                                Edge {
-                                    kind: EdgeKind::Uses,
-                                    confidence: Confidence::Inferred,
-                                    confidence_score: 0.6,
-                                    weight: 0.6,
-                                    source_file: None,
-                                    source_location: None,
-                                },
-                            ));
-                        }
-                    }
-                }
-            }
         }
     }
 

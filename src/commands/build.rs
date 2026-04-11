@@ -531,8 +531,10 @@ fn run_ast_parsing(
                 if edge.source_file.as_deref() == Some(&file_id) {
                     edge.source_file = Some(relative_str.clone());
                 }
-                // Collect unresolved import edges instead of silently dropping
-                if (edge.kind == EdgeKind::Imports || edge.kind == EdgeKind::ImportsFrom)
+                // Collect unresolved import/uses edges instead of silently dropping
+                if (edge.kind == EdgeKind::Imports
+                    || edge.kind == EdgeKind::ImportsFrom
+                    || edge.kind == EdgeKind::Uses)
                     && graph.get_node(&to).is_none()
                 {
                     unresolved_imports.push(UnresolvedImport {

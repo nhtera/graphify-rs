@@ -118,7 +118,8 @@ fn extract_imports(result: &mut ParseResult, root: TsNode, source: &[u8], file_i
         }
     }
 
-    // from x import y
+    // from x import y, z — create ImportsFrom edge to module AND Uses edges
+    // for each imported name (resolved later in resolve_cross_file_imports).
     for node in collect_nodes_of_kind(root, &["import_from_statement"]) {
         if let Some(module_node) = node.child_by_field_name("module_name") {
             let module = node_text(module_node, source);
@@ -126,17 +127,137 @@ fn extract_imports(result: &mut ParseResult, root: TsNode, source: &[u8], file_i
                 let target_id = module.replace('.', "_").to_lowercase();
                 result.edges.push((
                     file_id.to_string(),
-                    target_id,
+                    target_id.clone(),
                     make_extracted_edge(EdgeKind::ImportsFrom, file_id),
                 ));
+
+                // Extract specific imported names for symbol-level resolution.
+                // Store as metadata on ImportedNames edges: file → module::name
+                for i in 0..node.named_child_count() as u32 {
+                    if let Some(child) = node.named_child(i) {
+                        if child.kind() == "dotted_name" && child.id() != module_node.id() {
+                            let name = node_text(child, source);
+                            if !name.is_empty() {
+                                // Create a Uses edge targeting module_name for later resolution
+                                let symbol_target = format!("{target_id}_{}", name.to_lowercase());
+                                result.edges.push((
+                                    file_id.to_string(),
+                                    symbol_target,
+                                    Edge {
+                                        kind: EdgeKind::Uses,
+                                        confidence: Confidence::Inferred,
+                                        confidence_score: 0.5,
+                                        weight: 0.5,
+                                        source_file: Some(file_id.to_string()),
+                                        source_location: Some(format!(
+                                            "L{}",
+                                            node.start_position().row + 1
+                                        )),
+                                    },
+                                ));
+                            }
+                        } else if child.kind() == "aliased_import" {
+                            // from X import Y as Z — use Y
+                            if let Some(name_node) = child.child_by_field_name("name") {
+                                let name = node_text(name_node, source);
+                                if !name.is_empty() {
+                                    let symbol_target =
+                                        format!("{target_id}_{}", name.to_lowercase());
+                                    result.edges.push((
+                                        file_id.to_string(),
+                                        symbol_target,
+                                        Edge {
+                                            kind: EdgeKind::Uses,
+                                            confidence: Confidence::Inferred,
+                                            confidence_score: 0.5,
+                                            weight: 0.5,
+                                            source_file: Some(file_id.to_string()),
+                                            source_location: Some(format!(
+                                                "L{}",
+                                                node.start_position().row + 1
+                                            )),
+                                        },
+                                    ));
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-/// Extract docstrings from function and class definitions.
+/// Extract the module-level docstring (first string at root scope).
+/// Links it to the file node via RationaleFor edge.
+fn extract_module_docstring(result: &mut ParseResult, root: TsNode, source: &[u8], file_id: &str) {
+    // Walk root's direct children for the first expression_statement > string
+    for i in 0..root.named_child_count() as u32 {
+        let Some(child) = root.named_child(i) else {
+            continue;
+        };
+        // Skip non-expression statements (imports, function defs, etc.)
+        if child.kind() != "expression_statement" {
+            continue;
+        }
+        let Some(string_node) = child.named_child(0) else {
+            break;
+        };
+        if string_node.kind() != "string" && string_node.kind() != "concatenated_string" {
+            break;
+        }
+
+        let docstring = node_text(string_node, source);
+        let content = docstring
+            .trim_start_matches("\"\"\"")
+            .trim_start_matches("'''")
+            .trim_end_matches("\"\"\"")
+            .trim_end_matches("'''")
+            .trim_start_matches('"')
+            .trim_start_matches('\'')
+            .trim_end_matches('"')
+            .trim_end_matches('\'')
+            .trim();
+
+        if content.len() < 20 {
+            break;
+        }
+
+        let doc_id = symbol_id(file_id, "module_docstring");
+        let line = string_node.start_position().row + 1;
+
+        result.nodes.push(Node {
+            id: doc_id.clone(),
+            label: content.to_string(),
+            kind: NodeKind::Rationale,
+            source_file: Some(file_id.to_string()),
+            source_location: Some(format!("L{line}")),
+            community: None,
+            metadata: std::collections::HashMap::new(),
+        });
+
+        result.edges.push((
+            doc_id,
+            file_id.to_string(),
+            Edge {
+                kind: EdgeKind::RationaleFor,
+                confidence: Confidence::Extracted,
+                confidence_score: 1.0,
+                weight: 1.0,
+                source_file: Some(file_id.to_string()),
+                source_location: Some(format!("L{line}")),
+            },
+        ));
+        break; // Only first docstring
+    }
+}
+
+/// Extract docstrings from module, function, and class definitions.
 /// Python docstrings are the first `expression_statement > string` in a body block.
 fn extract_docstrings(result: &mut ParseResult, root: TsNode, source: &[u8], file_id: &str) {
+    // Module-level docstring: first expression_statement > string at root level
+    extract_module_docstring(result, root, source, file_id);
+
     let defs = collect_nodes_of_kind(root, &["function_definition", "class_definition"]);
 
     for def in defs {
