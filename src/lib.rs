@@ -48,3 +48,5 @@ pub mod report;
 pub mod transcribe;
 /// Shared utilities: tokenizer, content hashing.
 pub mod utils;
+/// Cumulative LLM token cost tracking across builds.
+pub mod cost_tracker;

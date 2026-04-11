@@ -22,6 +22,18 @@ pub struct ExportArgs {
     /// Verbose output
     #[arg(short, long)]
     pub verbose: bool,
+
+    /// Neo4j bolt URI for live push (e.g. bolt://localhost:7687)
+    #[arg(long, requires = "neo4j_user")]
+    pub neo4j_uri: Option<String>,
+
+    /// Neo4j username
+    #[arg(long)]
+    pub neo4j_user: Option<String>,
+
+    /// Neo4j password
+    #[arg(long)]
+    pub neo4j_password: Option<String>,
 }
 
 pub async fn run(args: ExportArgs) -> anyhow::Result<()> {
@@ -66,6 +78,23 @@ pub async fn run(args: ExportArgs) -> anyhow::Result<()> {
         args.format,
         output.display()
     );
+
+    // Neo4j live push (requires `neo4j` feature)
+    #[cfg(feature = "neo4j")]
+    if let Some(uri) = &args.neo4j_uri {
+        let user = args.neo4j_user.as_deref().unwrap_or("neo4j");
+        let password = args.neo4j_password.as_deref().unwrap_or("");
+        let (nodes, edges) =
+            crate::export::neo4j::push_to_neo4j(&graph, uri, user, password).await?;
+        println!("\u{2713} Pushed to Neo4j: {nodes} nodes, {edges} edges");
+    }
+
+    #[cfg(not(feature = "neo4j"))]
+    if args.neo4j_uri.is_some() {
+        anyhow::bail!(
+            "Neo4j push requires the `neo4j` feature. Rebuild with: cargo build --features neo4j"
+        );
+    }
 
     Ok(())
 }

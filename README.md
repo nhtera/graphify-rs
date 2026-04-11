@@ -145,7 +145,7 @@ Subcommands:
 Search Options:
   -g, --graph-dir <DIR>  Graph data directory [default: ./graphify-out]
       --dfs              Use DFS traversal instead of BFS
-      --budget <N>       Max token budget [default: 1500]
+      --budget <N>       Max token budget [default: 2000]
 
 Path/Explain Options:
   -g, --graph-dir <DIR>  Graph data directory [default: ./graphify-out]

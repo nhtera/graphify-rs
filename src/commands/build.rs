@@ -6,6 +6,7 @@ use crate::commands::build_discovery::check_corpus_health;
 use crate::commands::build_discovery::convert_office_files;
 use crate::commands::build_llm_extraction;
 use crate::config::GlobalConfig;
+use crate::cost_tracker::CostTracker;
 use crate::graph::{KnowledgeGraph, Node};
 use crate::ingest::cache::{hash_file_contents, IncrementalCache};
 use crate::llm::client::AnthropicClient;
@@ -249,6 +250,19 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
 
     // Step 2c: Handle deleted files (in cache but not on disk)
     let mut deleted_count = 0usize;
+
+    // Snapshot old graph for diff (before any modifications)
+    let old_snapshot = if args.update {
+        let graph_path = config.output_dir.join("graph.json");
+        if graph_path.exists() {
+            KnowledgeGraph::load_from_json(&graph_path).ok()
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
     let mut graph = if args.update {
         let graph_path = config.output_dir.join("graph.json");
         let mut g = if graph_path.exists() {
@@ -392,12 +406,56 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     graph.save_to_json(&graph_json_path)?;
     tracing::info!("Graph saved to: {}", graph_json_path.display());
 
-    // Step 6b: Generate manifest.json (file list + types + word counts)
+    // Step 6a: Persist cumulative LLM cost tracker
+    if let Some(stats) = &llm_stats {
+        if stats.token_tracker.requests() > 0 {
+            let cost_path = config.output_dir.join("cost.json");
+            let mut cost = CostTracker::load(&cost_path);
+            cost.record(
+                stats.token_tracker.total_input(),
+                stats.token_tracker.total_output(),
+                file_entries.len(),
+            );
+            cost.save(&cost_path)?;
+            println!(
+                "  Cost: this run {}/{} tokens, all-time {}/{} ({} runs)",
+                stats.token_tracker.total_input(),
+                stats.token_tracker.total_output(),
+                cost.total_input_tokens,
+                cost.total_output_tokens,
+                cost.runs.len()
+            );
+        }
+    }
+
+    // Step 6b: Print diff summary for --update builds
+    if let Some(old) = &old_snapshot {
+        let diff = crate::report::graph_diff::graph_diff(old, &graph);
+        if !diff.new_nodes.is_empty()
+            || !diff.removed_nodes.is_empty()
+            || !diff.new_edges.is_empty()
+            || !diff.removed_edges.is_empty()
+        {
+            println!("  Diff: {}", diff.summary);
+            if !diff.new_nodes.is_empty() {
+                let labels: Vec<&str> = diff
+                    .new_nodes
+                    .iter()
+                    .take(5)
+                    .map(|n| n.label.as_str())
+                    .collect();
+                let suffix = if diff.new_nodes.len() > 5 { " ..." } else { "" };
+                println!("  New: {}{}", labels.join(", "), suffix);
+            }
+        }
+    }
+
+    // Step 6d: Generate manifest.json (file list + types + word counts)
     let manifest_path = config.output_dir.join("manifest.json");
     generate_manifest(&file_entries, &args.path, &manifest_path)?;
     tracing::info!("Manifest saved to: {}", manifest_path.display());
 
-    // Step 6c: Generate .graphify_detect.json (detection metadata for benchmarking)
+    // Step 6e: Generate .graphify_detect.json (detection metadata for benchmarking)
     let detect_path = config.output_dir.join(".graphify_detect.json");
     generate_detect_json(&file_entries, &args.path, &detect_path)?;
     tracing::info!("Detection metadata saved to: {}", detect_path.display());

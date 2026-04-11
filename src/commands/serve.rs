@@ -38,7 +38,7 @@ pub struct ServeArgs {
 pub struct QueryGraphRequest {
     /// Natural language search query
     query: String,
-    /// Token budget for results (default: 1500)
+    /// Token budget for results (default: 2000)
     #[serde(default = "default_budget")]
     budget: usize,
     /// Use DFS instead of BFS (default: false)
@@ -67,7 +67,7 @@ pub struct GetNeighborsRequest {
 pub struct GetCommunityRequest {
     /// Community cluster ID
     community_id: u32,
-    /// Token budget (default: 1500)
+    /// Token budget (default: 2000)
     #[serde(default = "default_budget")]
     budget: usize,
 }
@@ -94,7 +94,7 @@ pub struct ListCommunitiesRequest {
     min_size: usize,
 }
 
-fn default_budget() -> usize { 1500 }
+fn default_budget() -> usize { 2000 }
 fn default_max_depth() -> Option<usize> { Some(6) }
 fn default_limit() -> usize { 10 }
 fn default_min_size() -> usize { 1 }
@@ -397,7 +397,7 @@ mod tests {
         let server = GraphifyServer::new(graph);
         let result = server.query_graph(Parameters(QueryGraphRequest {
             query: "main".to_string(),
-            budget: 1500,
+            budget: 2000,
             dfs: false,
             max_depth: Some(6),
         })).await;

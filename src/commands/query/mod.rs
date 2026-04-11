@@ -50,7 +50,7 @@ pub struct SearchArgs {
     pub dfs: bool,
 
     /// Maximum token budget for answer
-    #[arg(long, default_value = "1500")]
+    #[arg(long, default_value = "2000")]
     pub budget: usize,
 
     /// Verbose output
