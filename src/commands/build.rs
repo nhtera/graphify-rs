@@ -488,6 +488,7 @@ fn run_ast_parsing(
     root: &std::path::Path,
 ) -> (usize, usize, Vec<UnresolvedImport>) {
     let mut registry = ParserRegistry::new();
+    let ts_aliases = crate::parser::tsconfig_paths::load_tsconfig_paths(root);
     let mut symbols_added = 0usize;
     let mut edges_added = 0usize;
     let mut unresolved_imports: Vec<UnresolvedImport> = Vec::new();
@@ -517,7 +518,7 @@ fn run_ast_parsing(
             }
         };
 
-        if let Some(parse_result) = registry.parse(ext, &content, &file_id) {
+        if let Some(parse_result) = registry.parse(ext, &content, &file_id, ts_aliases.as_ref()) {
             // Rewrite source_file from file_id to real relative path on nodes
             for mut node in parse_result.nodes {
                 if node.source_file.as_deref() == Some(&file_id) {

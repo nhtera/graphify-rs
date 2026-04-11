@@ -8,7 +8,7 @@ use graphify_rs::parser::ParserRegistry;
 /// Helper: parse source code and return the parse result.
 fn parse(ext: &str, source: &str, file_id: &str) -> graphify_rs::parser::ParseResult {
     let mut reg = ParserRegistry::new();
-    reg.parse(ext, source.as_bytes(), file_id)
+    reg.parse(ext, source.as_bytes(), file_id, None)
         .expect("should parse supported extension")
 }
 
@@ -457,7 +457,7 @@ fn test_js_extension_supported_in_registry() {
 #[test]
 fn test_parse_unsupported_language() {
     let mut reg = ParserRegistry::new();
-    let result = reg.parse("haskell", b"main = putStrLn \"hello\"", "haskell_file");
+    let result = reg.parse("haskell", b"main = putStrLn \"hello\"", "haskell_file", None);
     assert!(result.is_none(), "unsupported extension should return None");
 }
 
@@ -507,7 +507,7 @@ fn test_parse_produces_edges() {
 
     // Parse and add to graph
     let source = "fn main() {}\nfn helper() {}";
-    if let Some(parse_result) = reg.parse("rs", source.as_bytes(), "main_rs") {
+    if let Some(parse_result) = reg.parse("rs", source.as_bytes(), "main_rs", None) {
         for node in parse_result.nodes {
             graph.add_node(node);
         }

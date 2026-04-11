@@ -16,7 +16,7 @@ fn parse_fixture(ext: &str, filename: &str) -> graphify_rs::parser::ParseResult 
         .unwrap_or_else(|e| panic!("Failed to read fixture {filename}: {e}"));
     let file_id = filename.replace(['.', '/'], "_").to_lowercase();
     let mut reg = ParserRegistry::new();
-    reg.parse(ext, &source, &file_id)
+    reg.parse(ext, &source, &file_id, None)
         .unwrap_or_else(|| panic!("Parser returned None for {ext} fixture"))
 }
 
@@ -467,7 +467,7 @@ fn test_unsupported_extensions_rejected() {
     let mut reg = ParserRegistry::new();
     for ext in &["haskell", "ml", "lisp", "txt", "md", "json"] {
         assert!(
-            reg.parse(ext, b"content", "test").is_none(),
+            reg.parse(ext, b"content", "test", None).is_none(),
             ".{ext} should not be supported"
         );
     }

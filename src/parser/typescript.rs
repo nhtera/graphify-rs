@@ -1,18 +1,25 @@
 //! TypeScript/JavaScript AST extractor — functions, classes, interfaces, imports, exports.
 
 use super::extractor::{collect_nodes_of_kind, get_name, node_text, symbol_id};
+use super::tsconfig_paths::PathAliasMap;
 use super::{make_extracted_edge, make_symbol_node, ParseResult};
 use crate::graph::{EdgeKind, Node, NodeKind};
 use tree_sitter::Node as TsNode;
 
 /// Extract symbols and relationships from a TypeScript/JavaScript source file AST.
-pub fn extract(root: TsNode, source: &[u8], file_id: &str) -> ParseResult {
+/// Optionally resolves import path aliases via tsconfig.json paths.
+pub fn extract(
+    root: TsNode,
+    source: &[u8],
+    file_id: &str,
+    aliases: Option<&PathAliasMap>,
+) -> ParseResult {
     let mut result = ParseResult::default();
 
     extract_functions(&mut result, root, source, file_id);
     extract_classes(&mut result, root, source, file_id);
     extract_interfaces(&mut result, root, source, file_id);
-    extract_imports(&mut result, root, source, file_id);
+    extract_imports(&mut result, root, source, file_id, aliases);
 
     result
 }
@@ -143,13 +150,26 @@ fn extract_interfaces(result: &mut ParseResult, root: TsNode, source: &[u8], fil
     }
 }
 
-fn extract_imports(result: &mut ParseResult, root: TsNode, source: &[u8], file_id: &str) {
+fn extract_imports(
+    result: &mut ParseResult,
+    root: TsNode,
+    source: &[u8],
+    file_id: &str,
+    aliases: Option<&PathAliasMap>,
+) {
     for node in collect_nodes_of_kind(root, &["import_statement"]) {
         if let Some(source_node) = node.child_by_field_name("source") {
             let raw = node_text(source_node, source);
             // Strip quotes: 'module' or "module"
-            let module = raw.trim_matches(|c| c == '\'' || c == '"');
-            if !module.is_empty() {
+            let raw_module = raw.trim_matches(|c| c == '\'' || c == '"');
+            if !raw_module.is_empty() {
+                // Resolve path alias if available (e.g., @/utils → src/utils)
+                let module = if let Some(aliases) = aliases {
+                    super::tsconfig_paths::resolve_alias(raw_module, aliases)
+                        .unwrap_or_else(|| raw_module.to_string())
+                } else {
+                    raw_module.to_string()
+                };
                 let target_id = module
                     .replace(['/', '.', '@', '-'], "_")
                     .to_lowercase();
@@ -173,7 +193,7 @@ mod tests {
         let lang: tree_sitter::Language = tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into();
         parser.set_language(&lang).unwrap();
         let tree = parser.parse(source, None).unwrap();
-        extract(tree.root_node(), source.as_bytes(), "test_ts")
+        extract(tree.root_node(), source.as_bytes(), "test_ts", None)
     }
 
     #[test]
@@ -201,5 +221,49 @@ mod tests {
             .edges
             .iter()
             .any(|(_, _, e)| e.kind == EdgeKind::Imports));
+    }
+
+    #[test]
+    fn test_extract_import_with_alias() {
+        let mut aliases = PathAliasMap::new();
+        aliases.insert("@/".to_string(), vec!["src/".to_string()]);
+
+        let mut parser = Parser::new();
+        let lang: tree_sitter::Language = tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into();
+        parser.set_language(&lang).unwrap();
+        let source = "import { Button } from '@/components/Button';";
+        let tree = parser.parse(source, None).unwrap();
+        let result = extract(tree.root_node(), source.as_bytes(), "test_ts", Some(&aliases));
+
+        // Should resolve @/components/Button → src/components/Button → src_components_button
+        let import_edge = result
+            .edges
+            .iter()
+            .find(|(_, _, e)| e.kind == EdgeKind::Imports);
+        assert!(import_edge.is_some());
+        let (_, target_id, _) = import_edge.unwrap();
+        assert_eq!(target_id, "src_components_button");
+    }
+
+    #[test]
+    fn test_extract_import_no_alias_match() {
+        let mut aliases = PathAliasMap::new();
+        aliases.insert("@/".to_string(), vec!["src/".to_string()]);
+
+        let mut parser = Parser::new();
+        let lang: tree_sitter::Language = tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into();
+        parser.set_language(&lang).unwrap();
+        let source = "import React from 'react';";
+        let tree = parser.parse(source, None).unwrap();
+        let result = extract(tree.root_node(), source.as_bytes(), "test_ts", Some(&aliases));
+
+        // 'react' has no alias match — stays as 'react'
+        let import_edge = result
+            .edges
+            .iter()
+            .find(|(_, _, e)| e.kind == EdgeKind::Imports);
+        assert!(import_edge.is_some());
+        let (_, target_id, _) = import_edge.unwrap();
+        assert_eq!(target_id, "react");
     }
 }

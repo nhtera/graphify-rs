@@ -79,7 +79,7 @@ pub(super) async fn handle_changes(
                 let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
                 if registry.supports(ext) {
                     if let Ok(content) = std::fs::read(path)
-                        && let Some(result) = registry.parse(ext, &content, &file_id)
+                        && let Some(result) = registry.parse(ext, &content, &file_id, None)
                     {
                         for n in result.nodes {
                             graph.add_node(n);
