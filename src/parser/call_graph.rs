@@ -522,9 +522,9 @@ pub fn resolve_cross_file_imports(
 
 /// Rationale comment prefixes to detect.
 const RATIONALE_PREFIXES: &[&str] = &[
-    "// NOTE:", "// HACK:", "// WHY:", "// RATIONALE:", "// TODO:", "// FIXME:",
-    "# NOTE:", "# HACK:", "# WHY:", "# RATIONALE:", "# TODO:", "# FIXME:",
-    "-- NOTE:", "-- TODO:", "-- HACK:", "-- FIXME:",
+    "// NOTE:", "// IMPORTANT:", "// HACK:", "// WHY:", "// RATIONALE:", "// TODO:", "// FIXME:",
+    "# NOTE:", "# IMPORTANT:", "# HACK:", "# WHY:", "# RATIONALE:", "# TODO:", "# FIXME:",
+    "-- NOTE:", "-- IMPORTANT:", "-- TODO:", "-- HACK:", "-- FIXME:",
 ];
 
 /// Scan source code for rationale comments (NOTE, HACK, TODO, FIXME, WHY, RATIONALE).
@@ -648,6 +648,40 @@ mod tests {
 
         assert_eq!(result.nodes.len(), 1);
         assert!(result.nodes[0].label.contains("TODO"));
+    }
+
+    #[test]
+    fn test_rationale_important_prefix() {
+        let source = b"// IMPORTANT: This must run before the event loop starts\nfn init_system() {}\n";
+        let symbols = vec![("test_init_system".to_string(), 2)];
+        let result = extract_rationale_comments(source, "test", &symbols);
+
+        assert_eq!(result.nodes.len(), 1);
+        assert_eq!(result.nodes[0].kind, NodeKind::Rationale);
+        assert!(result.nodes[0].label.contains("IMPORTANT"));
+        assert!(result.nodes[0].label.contains("This must run before"));
+        assert_eq!(result.edges.len(), 1);
+        assert_eq!(result.edges[0].2.kind, EdgeKind::RationaleFor);
+    }
+
+    #[test]
+    fn test_rationale_important_python_prefix() {
+        let source = b"# IMPORTANT: Cache invalidation requires lock acquisition\ndef invalidate_cache():\n    pass\n";
+        let symbols = vec![("test_invalidate_cache".to_string(), 2)];
+        let result = extract_rationale_comments(source, "test", &symbols);
+
+        assert_eq!(result.nodes.len(), 1);
+        assert!(result.nodes[0].label.contains("IMPORTANT"));
+    }
+
+    #[test]
+    fn test_rationale_important_sql_prefix() {
+        let source = b"-- IMPORTANT: This migration is irreversible, backup first\nCREATE TABLE users;\n";
+        let symbols = vec![("test_create_table".to_string(), 2)];
+        let result = extract_rationale_comments(source, "test", &symbols);
+
+        assert_eq!(result.nodes.len(), 1);
+        assert!(result.nodes[0].label.contains("IMPORTANT"));
     }
 
     #[test]
