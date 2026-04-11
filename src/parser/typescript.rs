@@ -2,7 +2,7 @@
 
 use super::extractor::{collect_nodes_of_kind, get_name, node_text, symbol_id};
 use super::{make_extracted_edge, make_symbol_node, ParseResult};
-use crate::graph::EdgeKind;
+use crate::graph::{EdgeKind, Node, NodeKind};
 use tree_sitter::Node as TsNode;
 
 /// Extract symbols and relationships from a TypeScript/JavaScript source file AST.
@@ -84,6 +84,16 @@ fn extract_classes(result: &mut ParseResult, root: TsNode, source: &[u8], file_i
             let base = text.trim_start_matches("extends ").trim();
             if !base.is_empty() && base != text {
                 let base_id = symbol_id(file_id, base);
+                // Placeholder node for unknown base class (dedup'd by add_node)
+                result.nodes.push(Node {
+                    id: base_id.clone(),
+                    label: base.to_string(),
+                    kind: NodeKind::Code,
+                    source_file: None,
+                    source_location: None,
+                    community: None,
+                    metadata: std::collections::HashMap::new(),
+                });
                 result.edges.push((
                     class_id.clone(),
                     base_id,

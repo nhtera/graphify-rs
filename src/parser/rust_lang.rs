@@ -2,7 +2,7 @@
 
 use super::extractor::{collect_nodes_of_kind, get_name, has_ancestor_of_kind, node_text, symbol_id};
 use super::{make_extracted_edge, make_symbol_node, ParseResult};
-use crate::graph::EdgeKind;
+use crate::graph::{EdgeKind, Node, NodeKind};
 use tree_sitter::Node as TsNode;
 
 /// Extract symbols and relationships from a Rust source file AST.
@@ -102,6 +102,16 @@ fn extract_impl_block(result: &mut ParseResult, node: TsNode, source: &[u8], fil
         if let Some(trait_n) = trait_node {
             let trait_name = node_text(trait_n, source);
             let trait_id = symbol_id(file_id, trait_name);
+            // Placeholder node for unknown trait (dedup'd by add_node)
+            result.nodes.push(Node {
+                id: trait_id.clone(),
+                label: trait_name.to_string(),
+                kind: NodeKind::Code,
+                source_file: None,
+                source_location: None,
+                community: None,
+                metadata: std::collections::HashMap::new(),
+            });
             result.edges.push((
                 type_id.clone(),
                 trait_id,

@@ -62,6 +62,17 @@ fn extract_classes(result: &mut ParseResult, root: TsNode, source: &[u8], file_i
                     let base_name = node_text(arg, source);
                     if !base_name.is_empty() {
                         let base_id = symbol_id(file_id, base_name);
+                        // Create placeholder node for unknown base classes
+                        // (add_node deduplicates if already exists)
+                        result.nodes.push(Node {
+                            id: base_id.clone(),
+                            label: base_name.to_string(),
+                            kind: NodeKind::Code,
+                            source_file: None,
+                            source_location: None,
+                            community: None,
+                            metadata: std::collections::HashMap::new(),
+                        });
                         result.edges.push((
                             class_id.clone(),
                             base_id,

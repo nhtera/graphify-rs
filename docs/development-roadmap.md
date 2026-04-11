@@ -1,7 +1,7 @@
 # Development Roadmap - graphify-rs
 
 **Last Updated:** 2026-04-11
-**Current Status:** ✅ FEATURE PARITY COMPLETE + PYTHON PARITY GAPS FIXED (Phase 2 of Phase 1B: Add command enhancements, report improvements, clustering refinement)
+**Current Status:** ✅ FEATURE PARITY COMPLETE + PYTHON PARITY GAPS FIXED + FINAL PARITY ALIGNMENTS (Neo4j CLI, Cost Tracking, Auto-Diff, Budget Defaults)
 **Next Phase:** Full LLM pipeline integration + streaming export for large graphs
 
 ## Project Vision
@@ -328,6 +328,23 @@ Build the best-in-class personal knowledge graph tool:
 
 **Output:** Comprehensive, well-structured documentation suite (520+ lines new docs)
 
+---
+
+### Phase 5 (Post-11): Final Parity Alignments ✅ COMPLETE
+**Status:** Done | **Tests:** +26 new | **Completed:** 2026-04-11
+
+**What was built:**
+- **Neo4j push CLI** — `export --neo4j-uri`, `--neo4j-user`, `--neo4j-password` for live graph push (feature-gated)
+- **Cumulative cost tracker** — `graphify-out/cost.json` persists per-run + cumulative LLM token usage across builds
+- **Auto graph-diff on --update** — Snapshot old graph, compute and print diff summary after merge (new/removed nodes/edges)
+- **Default budget alignment** — Changed query command + MCP serve defaults from 1500 → 2000 tokens (matches Python)
+
+**Test Coverage:**
+- 4 new integration tests validating each feature
+- All existing tests unaffected
+
+**Output:** Complete Python→Rust feature parity with all gaps closed
+
 | Milestone | Phases | Status | Tests | LOC (est.) |
 |-----------|--------|--------|-------|-----------|
 | **Foundation** | 1 | ✅ Complete | 5/5 | ~150 |
@@ -342,10 +359,11 @@ Build the best-in-class personal knowledge graph tool:
 | **Parity Gaps** | Post-11 | ✅ Complete | 443/443 | ~4,500 |
 | **Feature Parity v2** | Post-11 | ✅ Complete | 483/483 | ~5,700 |
 | **Parity Gaps v2** | Post-11 | ✅ Complete | 513/513 | ~6,200 |
+| **Final Alignments** | Post-11 | ✅ Complete | 539/539 | ~6,500 |
 
 ## Test Status
 
-**Final:** 513 active tests passing, 12 ignored (network/env-dependent)
+**Final:** 539 active tests passing, 12 ignored (network/env-dependent)
 
 ```
 ✅ COMPLETE (513 tests):
@@ -395,9 +413,10 @@ These features are **out of scope** for current development:
 - ✅ Memory usage < 200MB on large folders
 - ✅ Beautiful interactive graph.html with vis.js
 - ✅ Query latency < 100ms
-- ✅ All code changes tested (483 tests, 15 ignored)
+- ✅ All code changes tested (539 tests, 12 ignored)
 - ✅ Single crate (no external binary dependencies)
 - ✅ Full feature parity with Python graphify-py
+- ✅ Complete Python→Rust gap alignment (Neo4j, cost tracking, auto-diff, budget defaults)
 
 ## Next Steps
 

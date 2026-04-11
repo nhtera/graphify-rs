@@ -7,14 +7,14 @@ use crate::commands::build_discovery::convert_office_files;
 use crate::commands::build_llm_extraction;
 use crate::config::GlobalConfig;
 use crate::cost_tracker::CostTracker;
-use crate::graph::{KnowledgeGraph, Node};
+use crate::graph::{EdgeKind, KnowledgeGraph, Node};
 use crate::ingest::cache::{hash_file_contents, IncrementalCache};
 use crate::llm::client::AnthropicClient;
 use crate::llm::gemini::GeminiClient;
 use crate::llm::openai::OpenAiClient;
 use crate::llm::ExtractionMode;
 use crate::parser::ParserRegistry;
-use crate::parser::call_graph;
+use crate::parser::call_graph::{self, UnresolvedImport};
 use anyhow::Context;
 use indicatif::{ProgressBar, ProgressStyle};
 use rayon::prelude::*;
@@ -328,8 +328,8 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     }
 
     // Step 4a: AST parsing — extract symbols and relationships
-    let (symbols_added, edges_added) = run_ast_parsing(&mut graph, &entries_to_process, &args.path);
-    tracing::info!("AST parsing: {symbols_added} symbols, {edges_added} edges");
+    let (symbols_added, edges_added, unresolved_imports) = run_ast_parsing(&mut graph, &entries_to_process, &args.path);
+    tracing::info!("AST parsing: {symbols_added} symbols, {edges_added} edges, {} unresolved imports", unresolved_imports.len());
 
     // Step 4a.2: Rationale comment extraction (all languages)
     let rationale_count = run_rationale_extraction(&mut graph, &entries_to_process, &args.path);
@@ -340,7 +340,7 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     tracing::info!("Call graph: {call_edges} call edges added");
 
     // Step 4a.4: Cross-file import resolution (all languages)
-    let import_edges = call_graph::resolve_cross_file_imports(&mut graph, &args.path);
+    let import_edges = call_graph::resolve_cross_file_imports(&mut graph, &args.path, &unresolved_imports);
     tracing::info!("Cross-file imports: {import_edges} edges added");
 
     // Step 4b: LLM extraction — semantic analysis of non-code files
@@ -486,15 +486,16 @@ fn run_ast_parsing(
     graph: &mut KnowledgeGraph,
     entries: &[&FileEntry],
     root: &std::path::Path,
-) -> (usize, usize) {
+) -> (usize, usize, Vec<UnresolvedImport>) {
     let mut registry = ParserRegistry::new();
     let mut symbols_added = 0usize;
     let mut edges_added = 0usize;
+    let mut unresolved_imports: Vec<UnresolvedImport> = Vec::new();
 
     for entry in entries {
         let relative = entry.path.strip_prefix(root).unwrap_or(&entry.path);
-        let file_id = relative
-            .to_string_lossy()
+        let relative_str = relative.to_string_lossy().to_string();
+        let file_id = relative_str
             .replace(['/', '\\', '.'], "_")
             .to_lowercase();
 
@@ -517,19 +518,36 @@ fn run_ast_parsing(
         };
 
         if let Some(parse_result) = registry.parse(ext, &content, &file_id) {
-            for node in parse_result.nodes {
+            // Rewrite source_file from file_id to real relative path on nodes
+            for mut node in parse_result.nodes {
+                if node.source_file.as_deref() == Some(&file_id) {
+                    node.source_file = Some(relative_str.clone());
+                }
                 graph.add_node(node);
                 symbols_added += 1;
             }
-            for (from, to, edge) in parse_result.edges {
-                if graph.add_edge(&from, &to, edge).is_some() {
+            for (from, to, mut edge) in parse_result.edges {
+                // Rewrite source_file on edges too
+                if edge.source_file.as_deref() == Some(&file_id) {
+                    edge.source_file = Some(relative_str.clone());
+                }
+                // Collect unresolved import edges instead of silently dropping
+                if (edge.kind == EdgeKind::Imports || edge.kind == EdgeKind::ImportsFrom)
+                    && graph.get_node(&to).is_none()
+                {
+                    unresolved_imports.push(UnresolvedImport {
+                        from_id: from,
+                        target_module: to,
+                        edge,
+                    });
+                } else if graph.add_edge(&from, &to, edge).is_some() {
                     edges_added += 1;
                 }
             }
         }
     }
 
-    (symbols_added, edges_added)
+    (symbols_added, edges_added, unresolved_imports)
 }
 
 /// Extract rationale comments (NOTE, HACK, TODO, etc.) from code files.
@@ -557,21 +575,24 @@ fn run_rationale_extraction(
             Err(_) => continue,
         };
 
-        let file_id = entry
+        let relative = entry
             .path
             .strip_prefix(root)
-            .unwrap_or(&entry.path)
-            .to_string_lossy()
+            .unwrap_or(&entry.path);
+        let relative_str = relative.to_string_lossy().to_string();
+        let file_id = relative_str
             .replace(['/', '\\', '.'], "_")
             .to_lowercase();
 
         // Collect symbol line numbers for parent resolution
+        // Note: source_file on nodes was rewritten to relative path in run_ast_parsing,
+        // so we match on relative_str, not file_id.
         let symbol_lines: Vec<(String, usize)> = graph
             .inner()
             .node_weights()
             .filter(|n| {
                 n.kind == crate::graph::NodeKind::Code
-                    && n.source_file.as_deref() == Some(&file_id)
+                    && n.source_file.as_deref() == Some(relative_str.as_str())
             })
             .filter_map(|n| {
                 let line = n

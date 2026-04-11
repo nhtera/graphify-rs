@@ -378,20 +378,20 @@ fn test_cross_file_import_resolution() {
     );
 
     let tmp = std::env::temp_dir();
-    let edges_added = call_graph::resolve_cross_file_imports(&mut graph, &tmp);
+    let edges_added = call_graph::resolve_cross_file_imports(&mut graph, &tmp, &[]);
 
     assert!(edges_added >= 1, "expected at least 1 cross-file edge, got {edges_added}");
 
-    // Verify DependsOn edge was created from app_py → models_py
+    // Verify ImportsFrom edge was created from app_py → models_py
     let dep_edges: Vec<_> = graph
         .edges()
         .iter()
-        .filter(|(_, _, e)| e.kind == EdgeKind::DependsOn)
+        .filter(|(_, _, e)| e.kind == EdgeKind::ImportsFrom)
         .map(|(s, t, _)| (s.to_string(), t.to_string()))
         .collect();
     assert!(
         dep_edges.iter().any(|(s, t)| s == "app_py" && t == "models_py"),
-        "expected DependsOn edge from app_py to models_py, got: {dep_edges:?}"
+        "expected ImportsFrom edge from app_py to models_py, got: {dep_edges:?}"
     );
 }
 

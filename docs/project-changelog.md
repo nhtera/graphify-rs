@@ -1,5 +1,29 @@
 # Project Changelog - graphify-rs
 
+## [1.3.1] - 2026-04-11 — Neo4j Push CLI, Cost Tracker, Auto-Diff, Budget Alignment
+
+### Added
+- **Neo4j push CLI flags** (`export` command):
+  - `--neo4j-uri`, `--neo4j-user`, `--neo4j-password` for live Neo4j push
+  - Feature-gated error message for non-neo4j builds
+- **Cumulative cost tracker** (`src/cost_tracker.rs`):
+  - Persists per-run and cumulative LLM token usage to `graphify-out/cost.json`
+  - Appends to runs array on each build, maintains totals
+- **Auto graph-diff on --update**:
+  - Snapshot old graph before merge, compute and print diff after save
+  - Prints summary with new/removed nodes/edges counts
+  - No output on first build (no old snapshot)
+
+### Changed
+- Query command default budget: 1500 → 2000
+- MCP server default budget: 1500 → 2000
+
+### Test Results
+- **Total:** 539 tests passing (was 513), 12 ignored
+- +26 new tests for Neo4j, cost tracker, auto-diff, budget features
+
+---
+
 ## [1.3.0] - 2026-04-11 — PYTHON PARITY GAP FIXES (Phase 2 completion)
 
 ### Added

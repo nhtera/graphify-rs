@@ -90,10 +90,18 @@ impl KnowledgeGraph {
 
     /// Add an edge between two nodes by their string IDs.
     /// Returns None if either node doesn't exist.
+    /// Deduplicates: if an edge with the same kind already exists between
+    /// the same two nodes, returns the existing edge index without adding.
     pub fn add_edge(&mut self, from_id: &str, to_id: &str, edge: Edge) -> Option<EdgeIndex> {
-        let from = self.node_index.get(from_id)?;
-        let to = self.node_index.get(to_id)?;
-        Some(self.graph.add_edge(*from, *to, edge))
+        let from = *self.node_index.get(from_id)?;
+        let to = *self.node_index.get(to_id)?;
+        // Check for existing edge with same kind between same nodes
+        for existing in self.graph.edges_connecting(from, to) {
+            if existing.weight().kind == edge.kind {
+                return Some(existing.id());
+            }
+        }
+        Some(self.graph.add_edge(from, to, edge))
     }
 
     /// Number of nodes.
@@ -418,6 +426,14 @@ impl KnowledgeGraph {
                     };
                     // Same kind check
                     if node_j.kind != kind_i {
+                        continue;
+                    }
+                    // Never merge a file node with a symbol node.
+                    // File nodes: source_file == label (self-referential, set in build.rs Step 3).
+                    // Symbol nodes: source_file != label (points to parent file).
+                    let i_is_file = node_i.source_file.as_deref() == Some(&node_i.label);
+                    let j_is_file = node_j.source_file.as_deref() == Some(&node_j.label);
+                    if i_is_file != j_is_file {
                         continue;
                     }
                     let label_j = normalize_label(&node_j.label);

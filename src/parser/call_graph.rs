@@ -185,14 +185,26 @@ pub fn resolve_calls(graph: &mut KnowledgeGraph, root: &Path) -> usize {
             }
             seen_pairs.insert(pair);
 
+            // Determine if call is within same file (EXTRACTED) or cross-file (INFERRED)
+            let target_file = candidates
+                .iter()
+                .find(|(id, _)| *id == target_id)
+                .and_then(|(_, sf)| sf.as_deref());
+            let same_file = target_file == Some(source_file);
+            let (confidence, score) = if same_file {
+                (Confidence::Extracted, 1.0)
+            } else {
+                (Confidence::Inferred, 0.8)
+            };
+
             new_edges.push((
                 caller_id,
                 target_id,
                 Edge {
                     kind: EdgeKind::Calls,
-                    confidence: Confidence::Inferred,
-                    confidence_score: 0.8,
-                    weight: 0.8,
+                    confidence,
+                    confidence_score: score,
+                    weight: score,
                     source_file: Some(source_file.clone()),
                     source_location: Some(format!("L{}", call_line + 1)),
                 },
@@ -318,8 +330,18 @@ fn module_stem_ext(source_file: &str) -> Option<&'static str> {
     exts.iter().find(|&&ext| source_file.ends_with(ext)).copied()
 }
 
+/// Unresolved import edge from AST parsing (target module didn't match any node).
+pub struct UnresolvedImport {
+    pub from_id: String,
+    pub target_module: String,
+    pub edge: Edge,
+}
+
 /// Resolve cross-file imports for ALL languages by matching `Imports` and
 /// `ImportsFrom` edge targets to known module stems or exported symbols.
+///
+/// Accepts both edges already in the graph AND unresolved import edges
+/// collected during AST parsing (where the target didn't exist as a node).
 ///
 /// **Pass 1**: Build module_stem → file_node_id map (e.g., "models" → "models_py")
 /// and file_node_id → {symbol_label → symbol_node_id} map.
@@ -329,18 +351,50 @@ fn module_stem_ext(source_file: &str) -> Option<&'static str> {
 /// with `Confidence::Inferred`.
 ///
 /// Returns number of edges added.
-pub fn resolve_cross_file_imports(graph: &mut KnowledgeGraph, _root: &Path) -> usize {
-    // Pass 1a: Build module_stem → file_node_id for all code files.
+pub fn resolve_cross_file_imports(
+    graph: &mut KnowledgeGraph,
+    _root: &Path,
+    unresolved_imports: &[UnresolvedImport],
+) -> usize {
+    // Pass 1a: Build module_stem → file_node_id for file-level nodes only.
+    // File nodes have label == relative path (e.g., "api.py") and were created
+    // in build.rs Step 3 with upsert_node().
     let mut module_map: HashMap<String, String> = HashMap::new();
+    // Track bare stems that collide (e.g., src/utils.py vs lib/utils.py both → "utils").
+    // On collision, remove the bare stem entry to force full-path matching.
+    let mut bare_stem_collisions: HashSet<String> = HashSet::new();
     for node in graph.inner().node_weights() {
         if let Some(sf) = &node.source_file {
             if let Some(ext) = module_stem_ext(sf) {
-                // "src/models.py" → "src_models", "utils.kt" → "utils"
-                let stem = sf
-                    .trim_end_matches(ext)
-                    .replace(['/', '\\'], "_")
+                // Only map file-level nodes (id matches the file_id pattern).
+                // File nodes have id like "api_py", symbols have "api_py_handle_delete".
+                let file_id_pattern = sf
+                    .replace(['/', '\\', '.'], "_")
                     .to_lowercase();
-                module_map.insert(stem, node.id.clone());
+                if node.id == file_id_pattern {
+                    // "storage.py" → stem "storage" → file node "storage_py"
+                    let stem = sf
+                        .trim_end_matches(ext)
+                        .replace(['/', '\\'], "_")
+                        .to_lowercase();
+                    // Also insert bare filename stem (without path) for simple imports
+                    let bare_stem = std::path::Path::new(sf)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("")
+                        .to_lowercase();
+                    module_map.insert(stem.clone(), node.id.clone());
+                    if bare_stem != stem {
+                        if module_map.contains_key(&bare_stem) {
+                            // Collision: two files with same bare name (e.g., src/utils.py + lib/utils.py).
+                            // Remove ambiguous bare stem — force full-path matching.
+                            module_map.remove(&bare_stem);
+                            bare_stem_collisions.insert(bare_stem);
+                        } else if !bare_stem_collisions.contains(&bare_stem) {
+                            module_map.insert(bare_stem, node.id.clone());
+                        }
+                    }
+                }
             }
         }
     }
@@ -358,7 +412,8 @@ pub fn resolve_cross_file_imports(graph: &mut KnowledgeGraph, _root: &Path) -> u
         }
     }
 
-    // Pass 2: Resolve import edges.
+    // Pass 2: Resolve import edges — both from graph AND unresolved imports.
+    // Collect existing import edges from graph.
     let edges_snapshot: Vec<(String, String, EdgeKind)> = graph
         .edges()
         .iter()
@@ -366,13 +421,21 @@ pub fn resolve_cross_file_imports(graph: &mut KnowledgeGraph, _root: &Path) -> u
         .map(|(src, tgt, e)| (src.to_string(), tgt.to_string(), e.kind.clone()))
         .collect();
 
+    // Also include unresolved imports from AST parsing (targets didn't exist as nodes).
+    let mut all_imports: Vec<(String, String)> = edges_snapshot
+        .iter()
+        .map(|(src, tgt, _)| (src.clone(), tgt.clone()))
+        .collect();
+    for imp in unresolved_imports {
+        all_imports.push((imp.from_id.clone(), imp.target_module.clone()));
+    }
+
     let mut new_edges: Vec<(String, String, Edge)> = Vec::new();
     let mut seen: HashSet<(String, String)> = HashSet::new();
 
-    for (src_id, target_id, _kind) in &edges_snapshot {
-        // The target_id from import extraction is a lowercased path like
-        // "kotlin_collections_mutablelistof" or "os". Try matching against module stems.
-        // Strategy: check if any module_stem is a prefix of (or equals) the target_id.
+    for (src_id, target_id) in &all_imports {
+        // The target_id from import extraction is a lowercased module name like
+        // "storage", "collections_ordereddict", or "os". Match against module stems.
 
         // Exact module match → file-level DependsOn edge.
         if let Some(target_file_id) = module_map.get(target_id) {
@@ -384,10 +447,10 @@ pub fn resolve_cross_file_imports(graph: &mut KnowledgeGraph, _root: &Path) -> u
                         src_id.clone(),
                         target_file_id.clone(),
                         Edge {
-                            kind: EdgeKind::DependsOn,
-                            confidence: Confidence::Inferred,
-                            confidence_score: 0.7,
-                            weight: 0.7,
+                            kind: EdgeKind::ImportsFrom,
+                            confidence: Confidence::Extracted,
+                            confidence_score: 1.0,
+                            weight: 1.0,
                             source_file: None,
                             source_location: None,
                         },

@@ -2,7 +2,7 @@
 
 use super::extractor::{collect_nodes_of_kind, get_name, has_ancestor_of_kind, node_text, symbol_id};
 use super::{make_extracted_edge, make_symbol_node, ParseResult};
-use crate::graph::EdgeKind;
+use crate::graph::{EdgeKind, Node, NodeKind};
 use tree_sitter::Node as TsNode;
 
 /// Extract symbols and relationships from a Swift source file AST.
@@ -42,6 +42,16 @@ fn extract_types(result: &mut ParseResult, root: TsNode, source: &[u8], file_id:
                     let base_name = node_text(base, source);
                     if !base_name.is_empty() {
                         let base_id = symbol_id(file_id, base_name);
+                        // Placeholder node for unknown base type (dedup'd by add_node)
+                        result.nodes.push(Node {
+                            id: base_id.clone(),
+                            label: base_name.to_string(),
+                            kind: NodeKind::Code,
+                            source_file: None,
+                            source_location: None,
+                            community: None,
+                            metadata: std::collections::HashMap::new(),
+                        });
                         result.edges.push((
                             type_id.clone(),
                             base_id,
