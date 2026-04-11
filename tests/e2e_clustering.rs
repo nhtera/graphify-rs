@@ -367,3 +367,133 @@ fn test_leiden_used_as_primary_in_cluster_graph() {
         );
     }
 }
+
+// ── Merge tiny communities tests ──
+
+#[test]
+fn test_cluster_merge_tiny_communities() {
+    // A leaf pair (size 2) connected to a clique (size 5) should merge into
+    // the clique's community, since MIN_MERGE_SIZE = 3.
+    let mut graph = KnowledgeGraph::new();
+
+    // Clique A: 5 nodes fully connected
+    for i in 0..5 {
+        graph.add_node(make_node(&format!("a{i}")));
+    }
+    for i in 0..5 {
+        for j in (i + 1)..5 {
+            graph.add_edge(&format!("a{i}"), &format!("a{j}"), make_edge());
+        }
+    }
+
+    // Clique B: 5 nodes fully connected
+    for i in 0..5 {
+        graph.add_node(make_node(&format!("b{i}")));
+    }
+    for i in 0..5 {
+        for j in (i + 1)..5 {
+            graph.add_edge(&format!("b{i}"), &format!("b{j}"), make_edge());
+        }
+    }
+
+    // Leaf pair: d0-d1, connected to clique A via d0→a0
+    graph.add_node(make_node("d0"));
+    graph.add_node(make_node("d1"));
+    graph.add_edge("d0", "d1", make_edge());
+    graph.add_edge("d0", "a0", make_edge());
+
+    let (count, _q) = cluster_graph(&mut graph);
+
+    // Leaf pair should merge into clique A's community → expect 2 communities (A+pair, B)
+    assert_eq!(
+        count, 2,
+        "Expected 2 communities (leaf pair merged into clique A), got {count}"
+    );
+
+    // d0 and d1 should be in same community as a0
+    let a0_comm = graph.get_node("a0").unwrap().community.unwrap();
+    let d0_comm = graph.get_node("d0").unwrap().community.unwrap();
+    let d1_comm = graph.get_node("d1").unwrap().community.unwrap();
+    assert_eq!(d0_comm, a0_comm, "d0 should merge into clique A's community");
+    assert_eq!(d1_comm, a0_comm, "d1 should merge into clique A's community");
+}
+
+#[test]
+fn test_cluster_merge_preserves_isolated() {
+    // A fully isolated pair (no external edges) should NOT be merged — stays separate.
+    let mut graph = KnowledgeGraph::new();
+
+    // Clique: 5 nodes fully connected
+    for i in 0..5 {
+        graph.add_node(make_node(&format!("c{i}")));
+    }
+    for i in 0..5 {
+        for j in (i + 1)..5 {
+            graph.add_edge(&format!("c{i}"), &format!("c{j}"), make_edge());
+        }
+    }
+
+    // Isolated pair: no external edges
+    graph.add_node(make_node("iso0"));
+    graph.add_node(make_node("iso1"));
+    graph.add_edge("iso0", "iso1", make_edge());
+
+    let (count, _q) = cluster_graph(&mut graph);
+
+    // Isolated pair has no external edges → stays as its own community
+    assert!(
+        count >= 2,
+        "Expected at least 2 communities (clique + isolated pair), got {count}"
+    );
+
+    let iso0_comm = graph.get_node("iso0").unwrap().community.unwrap();
+    let iso1_comm = graph.get_node("iso1").unwrap().community.unwrap();
+    assert_eq!(iso0_comm, iso1_comm, "Isolated pair should share community");
+
+    let c0_comm = graph.get_node("c0").unwrap().community.unwrap();
+    assert_ne!(
+        iso0_comm, c0_comm,
+        "Isolated pair should NOT merge into the clique"
+    );
+}
+
+#[test]
+fn test_cluster_merge_deterministic() {
+    // Merging must be deterministic — same graph → same result across runs.
+    let build = || {
+        let mut graph = KnowledgeGraph::new();
+
+        // Clique: 5 nodes
+        for i in 0..5 {
+            graph.add_node(make_node(&format!("n{i}")));
+        }
+        for i in 0..5 {
+            for j in (i + 1)..5 {
+                graph.add_edge(&format!("n{i}"), &format!("n{j}"), make_edge());
+            }
+        }
+
+        // Two leaf pairs attached to the clique
+        graph.add_node(make_node("p0"));
+        graph.add_node(make_node("p1"));
+        graph.add_edge("p0", "p1", make_edge());
+        graph.add_edge("p0", "n0", make_edge());
+
+        graph.add_node(make_node("q0"));
+        graph.add_node(make_node("q1"));
+        graph.add_edge("q0", "q1", make_edge());
+        graph.add_edge("q0", "n3", make_edge());
+
+        cluster_graph(&mut graph);
+        graph
+    };
+
+    let g1 = build();
+    let g2 = build();
+
+    for id in &["n0", "n1", "n2", "n3", "n4", "p0", "p1", "q0", "q1"] {
+        let c1 = g1.get_node(id).unwrap().community;
+        let c2 = g2.get_node(id).unwrap().community;
+        assert_eq!(c1, c2, "Node {id} should have same community across runs");
+    }
+}
