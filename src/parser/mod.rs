@@ -1,16 +1,18 @@
 //! AST parsing via tree-sitter for multi-language symbol extraction.
 //!
 //! Extracts functions, classes, imports, and relationships from source code.
-//! Supports 19 languages (26 extensions): Rust, Python, TypeScript/JS, Go, Java,
+//! Supports 21 languages (30 extensions): Rust, Python, TypeScript/JS, Go, Java,
 //! C/C++ (.c/.cpp/.cc/.cxx/.h/.hpp), Ruby, C#, Scala, PHP, Swift, Lua, Zig,
-//! PowerShell, Elixir, Objective-C, Kotlin (.kt/.kts), Julia.
+//! PowerShell, Elixir, Objective-C, Kotlin (.kt/.kts), Julia, HCL/Terraform, Dart.
 
 pub mod c_cpp;
 pub mod call_graph;
 pub mod csharp;
+pub mod dart;
 pub mod elixir;
 pub mod extractor;
 pub mod go;
+pub mod hcl;
 pub mod java;
 pub mod julia;
 pub mod kotlin;
@@ -87,6 +89,9 @@ impl ParserRegistry {
             ("kt", tree_sitter_kotlin_ng::LANGUAGE.into()),
             ("kts", tree_sitter_kotlin_ng::LANGUAGE.into()),
             ("jl", tree_sitter_julia::LANGUAGE.into()),
+            ("tf", tree_sitter_hcl::LANGUAGE.into()),
+            ("hcl", tree_sitter_hcl::LANGUAGE.into()),
+            ("dart", tree_sitter_dart::LANGUAGE.into()),
         ];
 
         for (ext, lang) in langs {
@@ -133,6 +138,8 @@ impl ParserRegistry {
             "m" | "mm" => objc::extract(root, source, file_id),
             "kt" | "kts" => kotlin::extract(root, source, file_id),
             "jl" => julia::extract(root, source, file_id),
+            "tf" | "hcl" => hcl::extract(root, source, file_id),
+            "dart" => dart::extract(root, source, file_id),
             _ => return None,
         };
 
@@ -205,6 +212,10 @@ mod tests {
         assert!(reg.supports("kt"));
         assert!(reg.supports("kts"));
         assert!(reg.supports("jl"));
+        // HCL/Terraform + Dart
+        assert!(reg.supports("tf"));
+        assert!(reg.supports("hcl"));
+        assert!(reg.supports("dart"));
         // Not supported
         assert!(!reg.supports("haskell"));
     }

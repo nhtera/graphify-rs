@@ -204,7 +204,7 @@ pub fn classify_file(path: &Path) -> Option<NodeKind> {
         "rs" | "py" | "js" | "ts" | "go" | "java" | "c" | "cpp" | "cc" | "cxx" | "h" | "hpp"
         | "rb" | "cs" | "kt" | "kts" | "scala" | "php" | "swift" | "lua" | "toc" | "zig" | "ex"
         | "exs" | "sh" | "bash" | "zsh" | "ps1" | "jsx" | "tsx" | "vue" | "svelte" | "m" | "mm"
-        | "jl" => Some(NodeKind::Code),
+        | "jl" | "tf" | "hcl" | "dart" => Some(NodeKind::Code),
 
         // Documents
         "md" | "txt" | "rst" | "adoc" | "org" => Some(NodeKind::Document),
