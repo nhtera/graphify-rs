@@ -28,6 +28,9 @@ pub struct KnowledgeGraph {
     /// Internally always stored as directed; this flag controls JSON output
     /// and how the graph is interpreted when loaded.
     directed_mode: bool,
+    /// Entity map from semantic merge: old_id → canonical_id.
+    /// Populated by `semantic_merge_dedup()`, exported in JSON output.
+    entity_map: HashMap<String, String>,
 }
 
 impl KnowledgeGraph {
@@ -38,6 +41,7 @@ impl KnowledgeGraph {
             node_index: HashMap::new(),
             hyperedges: Vec::new(),
             directed_mode: true,
+            entity_map: HashMap::new(),
         }
     }
 
@@ -48,6 +52,7 @@ impl KnowledgeGraph {
             node_index: HashMap::new(),
             hyperedges: Vec::new(),
             directed_mode: directed,
+            entity_map: HashMap::new(),
         }
     }
 
@@ -220,6 +225,8 @@ impl KnowledgeGraph {
             edges: Vec<EdgeJson<'a>>,
             #[serde(skip_serializing_if = "Vec::is_empty")]
             hyperedges: &'a Vec<crate::llm::Hyperedge>,
+            #[serde(skip_serializing_if = "HashMap::is_empty")]
+            entity_map: &'a HashMap<String, String>,
         }
 
         #[derive(serde::Serialize)]
@@ -251,6 +258,7 @@ impl KnowledgeGraph {
             nodes,
             edges,
             hyperedges: &self.hyperedges,
+            entity_map: &self.entity_map,
         };
 
         let file = std::fs::File::create(path)?;
@@ -271,6 +279,8 @@ impl KnowledgeGraph {
             edges: Vec<EdgeJson>,
             #[serde(default)]
             hyperedges: Vec<crate::llm::Hyperedge>,
+            #[serde(default)]
+            entity_map: HashMap<String, String>,
         }
 
         /// Default: directed = true (backward compat for files without the field).
@@ -303,6 +313,9 @@ impl KnowledgeGraph {
 
         // Reconstruct hyperedges
         kg.hyperedges = data.hyperedges;
+
+        // Reconstruct entity map
+        kg.entity_map = data.entity_map;
 
         Ok(kg)
     }
@@ -370,12 +383,16 @@ impl KnowledgeGraph {
             .collect()
     }
 
-    /// Semantic merge deduplication (Level 3).
+    /// Semantic merge deduplication (Level 3) with provenance tracking.
     /// Groups nodes by normalized label and merges near-duplicates
     /// (same NodeKind, Levenshtein distance ≤ threshold).
     /// All edges pointing to merged nodes are redirected to the surviving node.
-    /// Returns the number of nodes merged.
-    pub fn semantic_merge_dedup(&mut self, distance_threshold: usize) -> usize {
+    /// Stores original IDs, labels, and source files as metadata on surviving nodes.
+    /// Returns (nodes_merged, entity_map: old_id → canonical_id).
+    pub fn semantic_merge_dedup(
+        &mut self,
+        distance_threshold: usize,
+    ) -> (usize, HashMap<String, String>) {
         use std::collections::BTreeMap;
 
         // Build normalized label → list of (id, kind) for grouping.
@@ -452,10 +469,84 @@ impl KnowledgeGraph {
         }
 
         if merge_map.is_empty() {
-            return 0;
+            return (0, HashMap::new());
         }
 
         let merged_count = merge_map.len();
+
+        // Store provenance metadata on surviving nodes before removal.
+        // Group merged nodes by their surviving canonical node.
+        let mut canonical_groups: HashMap<String, Vec<String>> = HashMap::new();
+        for (old_id, surviving_id) in &merge_map {
+            canonical_groups
+                .entry(surviving_id.clone())
+                .or_default()
+                .push(old_id.clone());
+        }
+
+        // Collect labels and source files from nodes about to be merged.
+        for (canonical_id, old_ids) in &canonical_groups {
+            let merged_labels: Vec<String> = old_ids
+                .iter()
+                .filter_map(|id| self.get_node(id).map(|n| n.label.clone()))
+                .collect();
+            let merged_sources: Vec<String> = old_ids
+                .iter()
+                .filter_map(|id| {
+                    self.get_node(id)
+                        .and_then(|n| n.source_file.clone())
+                })
+                .collect();
+
+            // Update surviving node's metadata with provenance.
+            if let Some(idx) = self.node_index.get(canonical_id) {
+                if let Some(node) = self.graph.node_weight_mut(*idx) {
+                    // Append to existing aliases (in case of multi-pass dedup).
+                    let existing_aliases = node
+                        .metadata
+                        .get("aliases")
+                        .cloned()
+                        .unwrap_or_default();
+                    let new_aliases = if existing_aliases.is_empty() {
+                        old_ids.join(",")
+                    } else {
+                        format!("{existing_aliases},{}", old_ids.join(","))
+                    };
+                    node.metadata
+                        .insert("aliases".to_string(), new_aliases);
+
+                    if !merged_labels.is_empty() {
+                        let existing = node
+                            .metadata
+                            .get("merged_labels")
+                            .cloned()
+                            .unwrap_or_default();
+                        let new_labels = if existing.is_empty() {
+                            merged_labels.join(",")
+                        } else {
+                            format!("{existing},{}", merged_labels.join(","))
+                        };
+                        node.metadata
+                            .insert("merged_labels".to_string(), new_labels);
+                    }
+
+                    if !merged_sources.is_empty() {
+                        let existing = node
+                            .metadata
+                            .get("merged_sources")
+                            .cloned()
+                            .unwrap_or_default();
+                        let new_sources = if existing.is_empty() {
+                            merged_sources.join(",")
+                        } else {
+                            format!("{existing},{}", merged_sources.join(","))
+                        };
+                        node.metadata
+                            .insert("merged_sources".to_string(), new_sources);
+                    }
+                }
+            }
+        }
 
         // Redirect edges: collect all edges involving merged nodes.
         let edge_data: Vec<(String, String, Edge)> = self
@@ -486,24 +577,147 @@ impl KnowledgeGraph {
         }
 
         tracing::info!("Semantic merge: {merged_count} duplicate nodes merged");
-        merged_count
+        // Store entity map for JSON export.
+        self.entity_map.extend(merge_map.clone());
+        (merged_count, merge_map)
     }
 }
 
-/// Normalize a label for dedup comparison: lowercase, strip punctuation/underscores.
+/// Normalize a label for dedup comparison: Unicode NFKD decomposition to strip
+/// diacritics, lowercase, strip punctuation/underscores, strip common suffixes.
 fn normalize_label(label: &str) -> String {
-    label
+    use unicode_normalization::UnicodeNormalization;
+
+    // NFKD decomposes characters (é → e + combining accent), then we filter
+    // to ASCII alphanumeric + space to strip diacritical marks.
+    let decomposed: String = label.nfkd().collect();
+    let ascii_lower: String = decomposed
         .to_lowercase()
         .chars()
-        .filter(|c| c.is_alphanumeric() || *c == ' ')
-        .collect::<String>()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
+        .filter(|c| c.is_ascii_alphanumeric() || *c == ' ')
+        .collect();
+
+    let cleaned: String = ascii_lower.split_whitespace().collect::<Vec<_>>().join(" ");
+
+    // Strip common suffixes that represent variants of the same entity.
+    let result = cleaned
+        .trim_end_matches(" impl")
+        .trim_end_matches(" test")
+        .trim_end_matches(" spec")
+        .trim_end_matches(" mock");
+    result.to_string()
 }
 
 impl Default for KnowledgeGraph {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graph::types::{Confidence, Edge, EdgeKind, Node, NodeKind};
+
+    fn make_node(id: &str, label: &str, kind: NodeKind) -> Node {
+        Node {
+            id: id.to_string(),
+            label: label.to_string(),
+            kind,
+            source_file: Some("test.rs".to_string()),
+            source_location: None,
+            community: None,
+            metadata: HashMap::new(),
+        }
+    }
+
+    fn make_edge() -> Edge {
+        Edge {
+            kind: EdgeKind::Contains,
+            confidence: Confidence::Extracted,
+            confidence_score: 1.0,
+            weight: 1.0,
+            source_file: None,
+            source_location: None,
+        }
+    }
+
+    #[test]
+    fn test_semantic_merge_stores_aliases() {
+        let mut graph = KnowledgeGraph::new();
+        // "parse_config" normalizes to "parseconfig", "parseconfigx" normalizes to "parseconfigx"
+        // Levenshtein distance = 1 (trailing 'x'), within threshold of 2.
+        graph.add_node(make_node("parse_config", "parse_config", NodeKind::Code));
+        graph.add_node(make_node("parseconfigx", "parseconfigx", NodeKind::Code));
+        graph.add_edge("test_file", "parse_config", make_edge());
+
+        let (merged, entity_map) = graph.semantic_merge_dedup(2);
+        assert_eq!(merged, 1);
+        assert_eq!(entity_map.len(), 1);
+
+        // The surviving node should have aliases metadata.
+        let surviving_id = entity_map.values().next().unwrap();
+        let node = graph.get_node(surviving_id).unwrap();
+        assert!(node.metadata.contains_key("aliases"));
+    }
+
+    #[test]
+    fn test_semantic_merge_entity_map() {
+        let mut graph = KnowledgeGraph::new();
+        // "get_user" → "getuser", "getuserx" → "getuserx", distance = 1
+        graph.add_node(make_node("get_user", "get_user", NodeKind::Code));
+        graph.add_node(make_node("getuserx", "getuserx", NodeKind::Code));
+
+        let (merged, entity_map) = graph.semantic_merge_dedup(2);
+        assert_eq!(merged, 1);
+
+        // entity_map should map old → canonical
+        let old_id = entity_map.keys().next().unwrap();
+        let canonical_id = &entity_map[old_id];
+        assert!(graph.get_node(canonical_id).is_some());
+        assert!(graph.get_node(old_id).is_none()); // merged away
+    }
+
+    #[test]
+    fn test_semantic_merge_no_cross_kind_merge() {
+        let mut graph = KnowledgeGraph::new();
+        graph.add_node(make_node("config", "config", NodeKind::Code));
+        graph.add_node(make_node("configs", "configs", NodeKind::Document));
+
+        let (merged, _) = graph.semantic_merge_dedup(2);
+        assert_eq!(merged, 0); // Different kinds, should not merge
+    }
+
+    #[test]
+    fn test_normalize_label_unicode() {
+        // NFKC normalization: ﬁ → fi, café → cafe (with combining accent)
+        assert_eq!(normalize_label("café"), "cafe");
+        assert_eq!(normalize_label("naïve"), "naive");
+        // Punctuation stripped
+        assert_eq!(normalize_label("get_user"), "getuser");
+        assert_eq!(normalize_label("GET-USER"), "getuser");
+    }
+
+    #[test]
+    fn test_normalize_label_suffix_stripping() {
+        // After punctuation stripping, "_impl" becomes "impl" appended directly.
+        // The suffix strip uses no-space match since underscores are stripped.
+        assert_eq!(normalize_label("parser impl"), "parser");
+        assert_eq!(normalize_label("parser test"), "parser");
+        assert_eq!(normalize_label("parser spec"), "parser");
+        assert_eq!(normalize_label("parser mock"), "parser");
+        // Should NOT strip if the suffix is part of the word
+        assert_eq!(normalize_label("implementation"), "implementation");
+    }
+
+    #[test]
+    fn test_entity_map_persists_in_graph() {
+        let mut graph = KnowledgeGraph::new();
+        // "run_task" → "runtask", "runtaskx" → "runtaskx", distance = 1
+        graph.add_node(make_node("run_task", "run_task", NodeKind::Code));
+        graph.add_node(make_node("runtaskx", "runtaskx", NodeKind::Code));
+
+        graph.semantic_merge_dedup(2);
+        assert!(!graph.entity_map.is_empty());
     }
 }

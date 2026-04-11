@@ -374,11 +374,15 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         None
     };
 
-    // Step 4c: Semantic merge deduplication (Level 3)
+    // Step 4c: Semantic merge deduplication (Level 3) with entity canonicalization.
     // Merge near-duplicate nodes with similar labels and same kind.
-    let merged_count = graph.semantic_merge_dedup(2);
+    // Stores provenance (aliases, merged labels, source files) on surviving nodes.
+    let (merged_count, entity_map) = graph.semantic_merge_dedup(2);
     if merged_count > 0 {
-        tracing::info!("Semantic dedup: merged {merged_count} duplicate nodes");
+        tracing::info!(
+            "Entity resolution: {merged_count} nodes merged, {} aliases applied",
+            entity_map.len()
+        );
     }
 
     // Step 5: Clustering — community detection
