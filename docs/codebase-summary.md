@@ -1,12 +1,12 @@
 # Codebase Summary - graphify-rs
 
-**Last Updated:** 2026-04-11 | **Status:** ✅ Feature Complete | **Tests:** 513 passing
+**Last Updated:** 2026-04-11 | **Status:** ✅ Feature Complete | **Tests:** 539 passing
 
 ## Quick Reference
 
 | Property | Value |
 |----------|-------|
-| **Test Suite** | 513 passing, 12 ignored (network/env-dependent) |
+| **Test Suite** | 539 passing, 12 ignored (network/env-dependent) |
 | **Languages** | 19 via tree-sitter (26 file extensions) + video/audio (10 extensions, feature-gated) |
 | **Binary Size** | ~18MB (release) |
 | **Performance** | ~45s for 1000 files |
@@ -32,11 +32,63 @@ For a **quick overview**, see [`ARCHITECTURE.md`](../ARCHITECTURE.md) and [`SECU
 
 For **deep technical details**, see [system-architecture.md](./system-architecture.md) with detailed technical architecture, pipeline diagrams, data structures, and algorithm internals.
 
+## Module Dependency Graph
+
+```mermaid
+graph TD
+    main[main.rs] --> cli[cli.rs]
+    main --> commands
+    cli --> commands
+
+    commands --> graph[graph/]
+    commands --> parser[parser/]
+    commands --> cluster[cluster/]
+    commands --> export[export/]
+    commands --> report[report/]
+    commands --> ingest[ingest/]
+    commands --> llm[llm/]
+    commands --> config[config.rs]
+
+    parser --> graph
+    llm --> graph
+    cluster --> graph
+    export --> graph
+    report --> graph
+    ingest --> graph
+
+    cluster --> |cohesion| cluster
+    report --> cluster
+
+    commands --> utils[utils/]
+    ingest --> utils
+    export --> utils
+
+    config --> |GlobalConfig| commands
+    config --> |LlmConfig| llm
+
+    style graph fill:#f9f,stroke:#333
+    style commands fill:#bbf,stroke:#333
+```
+
+### Inter-Module Data Flow
+
+| From | To | Data Structure | Purpose |
+|------|-----|----------------|---------|
+| `commands/build` | `parser/` | `Vec<(PathBuf, FileKind)>` | Files to parse |
+| `parser/` | `graph/` | `ParseResult {nodes, edges}` | Extracted entities |
+| `commands/build` | `llm/` | File content (String) | Semantic extraction |
+| `llm/` | `graph/` | `ExtractionResult {nodes, edges, hyperedges}` | LLM-extracted entities |
+| `graph/` | `cluster/` | `&mut KnowledgeGraph` | Graph for community detection |
+| `cluster/` | `graph/` | `CommunityMap` | Community assignments |
+| `graph/` | `export/` | `&KnowledgeGraph` | Read-only graph for export |
+| `graph/` | `report/` | `&KnowledgeGraph` | Read-only graph for analysis |
+
+
 ## Module Organization
 
 ### Status Legend
 - ✅ **COMPLETE** — All tests passing, production-ready
-- ⏳ **IN PROGRESS** — Core functionality done, refinements ongoing
+- ⚠️ **IN PROGRESS** — Core functionality done, refinements ongoing
 - 🔄 **PARTIAL** — Some tests passing, feature incomplete
 - 📋 **PLANNED** — Not yet implemented
 
@@ -90,7 +142,7 @@ Build knowledge graph from directory:
 - Parallel file processing with Rayon
 - Content hashing for incremental detection
 - AST parsing via tree-sitter
-- LLM semantic extraction (optional, Phase 1B)
+- LLM semantic extraction (optional)
 - Louvain clustering algorithm
 - HTML visualization + graph.json output
 - Progress tracking with indicatif
@@ -226,9 +278,9 @@ Video/audio transcription for optional `--features video` support:
 - **Integration:** Video files transcribed to temp documents, fed into LLM extraction pipeline
 - **Tests:** 5 unit tests (prompt building, URL detection, file classification)
 
-### LLM Module (`src/llm/`) ⏳
+### LLM Module (`src/llm/`) ⚠️
 
-Semantic extraction via Claude/OpenAI (Phase 1B in progress):
+Semantic extraction via Claude/OpenAI:
 
 - **mod.rs** — LlmClient trait, ExtractionMode, ExtractionResult
 - **client.rs** — AnthropicClient implementation, OpenAI support
@@ -275,7 +327,7 @@ Multi-format graph export implementations:
 
 ## Test Structure
 
-### E2E Test Coverage (483 tests)
+### E2E Test Coverage (539 tests)
 
 | Module | Tests | Status |
 |--------|-------|--------|
@@ -297,7 +349,7 @@ Multi-format graph export implementations:
 | `e2e_semantic.rs` | 6 | ✅ (NEW) |
 | `e2e_multilang.rs` | 7 | ✅ (NEW) |
 | `e2e_llm_integration.rs` | 6 | ✅ (9 ignored, require API keys) |
-| **TOTAL** | **483** | ✅ **PASSING** |
+| **TOTAL** | **539** | ✅ **PASSING** |
 
 ### Test Helpers
 - `tests/common/mod.rs` — Shared fixtures and utilities

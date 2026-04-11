@@ -80,6 +80,29 @@ graphify-rs/
 - **Wiki integration** — Obsidian vault export with wiki-links and community structure
 - **Graph quality** — Lint command with health scoring, auto-fix, and CI integration
 
+## Design Trade-offs
+
+| Decision | Trade-off | Rationale |
+|----------|-----------|-----------|
+| **Local-first** | No real-time collaboration | Privacy + offline capability + no server dependency |
+| **Single crate** | Larger binary (~18MB) | Zero runtime dependencies, simple deployment |
+| **Sequential LLM** | Slower extraction | API rate limit compliance, predictable token usage |
+| **Directed graph** | More complex algorithms | Preserves semantic meaning (A calls B ≠ B calls A) |
+| **No streaming export** | Memory-bound on huge graphs | Simplicity; acceptable for target (10K files) |
+| **tree-sitter only** | No type inference | Speed + 19-language support vs deep single-language analysis |
+| **Louvain/Leiden** | May miss hierarchical structure | O(n log n) speed, good modularity, well-understood algorithm |
+
+## Non-Goals
+
+These are explicitly **not** in scope for graphify-rs:
+
+- **Code execution** — graphify-rs never compiles, runs, or evaluates code
+- **Real-time collaboration** — designed as a single-user CLI tool
+- **IDE integration** — output is consumed via files (graph.json, HTML), not live plugins
+- **Type system analysis** — tree-sitter provides syntax-level extraction, not semantic type resolution
+- **Build system integration** — graphify-rs doesn't understand Cargo.toml, package.json, etc.
+- **Code generation** — output is read-only knowledge graphs, not code suggestions
+
 ## Success Metrics
 
 | Metric | Target | Current |
@@ -88,6 +111,6 @@ graphify-rs/
 | 1000 files processing | < 60s | ~45s |
 | Memory (large repos) | < 200MB | ✅ |
 | Graph query latency | < 100ms | ✅ |
-| Test suite | Comprehensive | 443 tests |
+| Test suite | Comprehensive | 539 tests |
 | Languages supported | 15+ | 19 |
 | Export formats | 5+ | 6 |
