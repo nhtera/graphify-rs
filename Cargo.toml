@@ -69,6 +69,15 @@ regex = "1"
 # URL encoding (tweet oEmbed)
 urlencoding = "2"
 
+# Runtime binary detection (yt-dlp, whisper)
+which = "7"
+
+# String similarity (semantic dedup)
+strsim = "0.11"
+
+# Async concurrency primitives
+futures = "0.3"
+
 # File watching
 notify-debouncer-mini = "0.7"
 

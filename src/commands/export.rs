@@ -80,5 +80,6 @@ fn default_output(graph_dir: &Path, format: &ExportFormat) -> PathBuf {
         ExportFormat::Canvas => graph_dir.join("graph.canvas"),
         ExportFormat::Svg => graph_dir.join("graph.svg"),
         ExportFormat::Neo4j => graph_dir.join("graph.cypher"),
+        ExportFormat::Wiki => graph_dir.join("wiki"),
     }
 }

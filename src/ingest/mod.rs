@@ -32,8 +32,7 @@ pub enum SourceKind {
     ImageUrl,
     /// Remote PDF URL (not a local file).
     RemotePdf,
-    /// YouTube video URL (feature-gated).
-    #[cfg(feature = "video")]
+    /// YouTube video URL (runtime detection — requires yt-dlp on PATH).
     YouTube,
 }
 
@@ -47,11 +46,13 @@ pub fn classify_source(source: &str) -> SourceKind {
     } else if tweet::is_tweet_url(source) {
         SourceKind::Tweet
     } else if is_youtube_url(source) {
-        #[cfg(feature = "video")]
-        return SourceKind::YouTube;
-        // Without video feature, fall through to generic URL.
-        #[cfg(not(feature = "video"))]
-        SourceKind::Url
+        // Runtime detection: YouTube ingestion requires yt-dlp on PATH.
+        if which::which("yt-dlp").is_ok() {
+            SourceKind::YouTube
+        } else {
+            tracing::warn!("YouTube URL detected but yt-dlp not found on PATH. Falling back to generic URL fetch. Install yt-dlp for video ingestion.");
+            SourceKind::Url
+        }
     } else if source.ends_with(".pdf") && Path::new(source).exists() {
         SourceKind::Pdf
     } else if source.ends_with(".docx") && Path::new(source).exists() {
@@ -154,13 +155,14 @@ mod tests {
     }
 
     #[test]
-    fn test_classify_youtube_without_feature() {
-        // Without the video feature, YouTube URLs classify as generic Url.
-        #[cfg(not(feature = "video"))]
-        assert_eq!(
-            classify_source("https://youtube.com/watch?v=abc"),
-            SourceKind::Url
-        );
+    fn test_classify_youtube_runtime_detection() {
+        // YouTube URLs classify as YouTube if yt-dlp is on PATH, else Url.
+        let result = classify_source("https://youtube.com/watch?v=abc");
+        if which::which("yt-dlp").is_ok() {
+            assert_eq!(result, SourceKind::YouTube);
+        } else {
+            assert_eq!(result, SourceKind::Url);
+        }
     }
 
     #[test]

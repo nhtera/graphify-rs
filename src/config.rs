@@ -38,36 +38,25 @@ pub struct VideoConfig {
 
 impl VideoConfig {
     /// Whisper model: config > GRAPHIFY_WHISPER_MODEL env > "base".
-    pub fn model(&self) -> &str {
-        if let Some(ref m) = self.whisper_model {
-            return m.as_str();
-        }
-        if let Ok(m) = std::env::var("GRAPHIFY_WHISPER_MODEL") {
-            return Box::leak(m.into_boxed_str());
-        }
-        "base"
+    pub fn model(&self) -> String {
+        self.whisper_model
+            .clone()
+            .or_else(|| std::env::var("GRAPHIFY_WHISPER_MODEL").ok())
+            .unwrap_or_else(|| "base".to_string())
     }
 
     /// Whisper prompt: config > GRAPHIFY_WHISPER_PROMPT env > None.
-    pub fn prompt(&self) -> Option<&str> {
-        if let Some(ref p) = self.whisper_prompt {
-            return Some(p.as_str());
-        }
-        if let Ok(p) = std::env::var("GRAPHIFY_WHISPER_PROMPT") {
-            return Some(Box::leak(p.into_boxed_str()));
-        }
-        None
+    pub fn prompt(&self) -> Option<String> {
+        self.whisper_prompt
+            .clone()
+            .or_else(|| std::env::var("GRAPHIFY_WHISPER_PROMPT").ok())
     }
 
     /// Language hint: config > GRAPHIFY_WHISPER_LANG env > None.
-    pub fn language(&self) -> Option<&str> {
-        if let Some(ref l) = self.whisper_language {
-            return Some(l.as_str());
-        }
-        if let Ok(l) = std::env::var("GRAPHIFY_WHISPER_LANG") {
-            return Some(Box::leak(l.into_boxed_str()));
-        }
-        None
+    pub fn language(&self) -> Option<String> {
+        self.whisper_language
+            .clone()
+            .or_else(|| std::env::var("GRAPHIFY_WHISPER_LANG").ok())
     }
 }
 
@@ -86,6 +75,10 @@ pub struct LlmConfig {
     pub base_url: Option<String>,
     /// Base URL for OpenAI API endpoint.
     pub openai_base_url: Option<String>,
+    /// Gemini API key (fallback: GOOGLE_API_KEY or GEMINI_API_KEY env var).
+    pub gemini_api_key: Option<String>,
+    /// Base URL for Gemini API endpoint.
+    pub gemini_base_url: Option<String>,
     /// Maximum output tokens per request.
     pub max_tokens: Option<usize>,
     /// Timeout per extraction request in seconds.
@@ -94,16 +87,11 @@ pub struct LlmConfig {
 
 impl LlmConfig {
     /// Resolve the configured provider name: config field > LLM_PROVIDER env > "anthropic".
-    pub fn provider_name(&self) -> &str {
-        if let Some(ref p) = self.provider {
-            return p.as_str();
-        }
-        if let Ok(p) = std::env::var("LLM_PROVIDER") {
-            // Leak to get a &str with 'static-like lifetime for match below.
-            // This is fine — called once during init.
-            return Box::leak(p.into_boxed_str());
-        }
-        "anthropic"
+    pub fn provider_name(&self) -> String {
+        self.provider
+            .clone()
+            .or_else(|| std::env::var("LLM_PROVIDER").ok())
+            .unwrap_or_else(|| "anthropic".to_string())
     }
 
     /// Resolve API key: config field > ANTHROPIC_API_KEY > ANTHROPIC_AUTH_TOKEN env vars.
@@ -121,39 +109,40 @@ impl LlmConfig {
             .or_else(|| std::env::var("OPENAI_API_KEY").ok())
     }
 
+    /// Resolve Gemini API key: config field > GOOGLE_API_KEY > GEMINI_API_KEY env vars.
+    pub fn resolve_gemini_api_key(&self) -> Option<String> {
+        self.gemini_api_key
+            .clone()
+            .or_else(|| std::env::var("GOOGLE_API_KEY").ok())
+            .or_else(|| std::env::var("GEMINI_API_KEY").ok())
+    }
+
     /// Model name: config > ANTHROPIC_DEFAULT_SONNET_MODEL env > default.
-    pub fn model_name(&self) -> &str {
-        if let Some(ref m) = self.model {
-            return m.as_str();
-        }
-        if let Ok(m) = std::env::var("ANTHROPIC_DEFAULT_SONNET_MODEL") {
-            return Box::leak(m.into_boxed_str());
-        }
-        "claude-sonnet-4-20250514"
+    pub fn model_name(&self) -> String {
+        self.model
+            .clone()
+            .or_else(|| std::env::var("ANTHROPIC_DEFAULT_SONNET_MODEL").ok())
+            .unwrap_or_else(|| "claude-sonnet-4-20250514".to_string())
     }
 
     /// Base URL with default fallback. Config > ANTHROPIC_BASE_URL env > default.
-    pub fn api_base_url(&self) -> &str {
-        if let Some(ref url) = self.base_url {
-            return url.as_str();
-        }
-        if let Ok(url) = std::env::var("ANTHROPIC_BASE_URL") {
-            return Box::leak(url.into_boxed_str());
-        }
-        "https://api.anthropic.com"
+    pub fn api_base_url(&self) -> String {
+        self.base_url
+            .clone()
+            .or_else(|| std::env::var("ANTHROPIC_BASE_URL").ok())
+            .unwrap_or_else(|| "https://api.anthropic.com".to_string())
     }
 
     /// OpenAI base URL: config > OPENAI_BASE_URL env > default.
-    pub fn openai_base_url(&self) -> &str {
-        if let Some(ref url) = self.openai_base_url {
-            return url.as_str();
-        }
-        if let Ok(url) = std::env::var("OPENAI_BASE_URL") {
-            // Strip trailing "/v1" if present — we add it in the client.
-            let trimmed = url.trim_end_matches("/v1").to_string();
-            return Box::leak(trimmed.into_boxed_str());
-        }
-        "https://api.openai.com"
+    pub fn openai_base_url(&self) -> String {
+        self.openai_base_url
+            .clone()
+            .or_else(|| {
+                std::env::var("OPENAI_BASE_URL")
+                    .ok()
+                    .map(|url| url.trim_end_matches("/v1").to_string())
+            })
+            .unwrap_or_else(|| "https://api.openai.com".to_string())
     }
 
     /// Max output tokens with default.

@@ -12,6 +12,7 @@
 
 use graphify_rs::config::LlmConfig;
 use graphify_rs::llm::client::AnthropicClient;
+use graphify_rs::llm::gemini::GeminiClient;
 use graphify_rs::llm::openai::OpenAiClient;
 use graphify_rs::llm::{ExtractionMode, LlmClient};
 
@@ -165,6 +166,147 @@ async fn test_openai_custom_base_url() {
 }
 
 // ============================================================
+// Gemini Tests
+// ============================================================
+
+/// Build an LlmConfig for Gemini from env vars.
+fn test_gemini_config() -> LlmConfig {
+    let mut config = LlmConfig::default();
+    // Use GEMINI_MODEL env if set, otherwise use the default
+    if let Ok(model) = std::env::var("GEMINI_MODEL") {
+        config.model = Some(model);
+    }
+    config
+}
+
+#[tokio::test]
+#[ignore] // Requires GEMINI_API_KEY or GOOGLE_API_KEY
+async fn test_gemini_extraction_normal_mode() {
+    let config = test_gemini_config();
+    let client = GeminiClient::from_config(&config)
+        .expect("Gemini client should init (set GEMINI_API_KEY)");
+
+    let result = client
+        .extract_text(SAMPLE_CODE, "sample.rs", ExtractionMode::Normal)
+        .await
+        .expect("Gemini extraction should succeed");
+
+    assert!(
+        !result.nodes.is_empty(),
+        "Should extract at least 1 node, got 0"
+    );
+    println!(
+        "Gemini Normal: {} nodes, {} edges (input={}, output={})",
+        result.nodes.len(),
+        result.edges.len(),
+        result.input_tokens,
+        result.output_tokens
+    );
+}
+
+#[tokio::test]
+#[ignore] // Requires GEMINI_API_KEY or GOOGLE_API_KEY
+async fn test_gemini_extraction_deep_mode() {
+    let config = test_gemini_config();
+    let client = GeminiClient::from_config(&config)
+        .expect("Gemini client should init");
+
+    let result = client
+        .extract_text(SAMPLE_CODE, "sample.rs", ExtractionMode::Deep)
+        .await
+        .expect("Gemini deep extraction should succeed");
+
+    assert!(
+        !result.nodes.is_empty(),
+        "Deep mode should extract at least 1 node"
+    );
+    println!(
+        "Gemini Deep: {} nodes, {} edges, {} hyperedges",
+        result.nodes.len(),
+        result.edges.len(),
+        result.hyperedges.len()
+    );
+}
+
+#[tokio::test]
+#[ignore] // Requires GEMINI_API_KEY or GOOGLE_API_KEY
+async fn test_gemini_extraction_produces_valid_nodes() {
+    let config = test_gemini_config();
+    let client = GeminiClient::from_config(&config)
+        .expect("Gemini client should init");
+
+    let result = client
+        .extract_text(SAMPLE_CODE, "sample.rs", ExtractionMode::Normal)
+        .await
+        .expect("Extraction should succeed");
+
+    // Validate node structure
+    for node in &result.nodes {
+        assert!(!node.id.is_empty(), "Node ID should not be empty");
+        assert!(!node.label.is_empty(), "Node label should not be empty");
+        assert_eq!(
+            node.source_file.as_deref(),
+            Some("sample.rs"),
+            "Node source_file should match input"
+        );
+    }
+
+    // Validate edge structure
+    for (src, tgt, edge) in &result.edges {
+        assert!(!src.is_empty(), "Edge source should not be empty");
+        assert!(!tgt.is_empty(), "Edge target should not be empty");
+        assert!(
+            edge.confidence_score >= 0.0 && edge.confidence_score <= 1.0,
+            "Confidence score should be 0.0-1.0, got {}",
+            edge.confidence_score
+        );
+    }
+
+    // Validate token tracking
+    assert!(
+        result.input_tokens > 0,
+        "Input tokens should be > 0, got {}",
+        result.input_tokens
+    );
+    assert!(
+        result.output_tokens > 0,
+        "Output tokens should be > 0, got {}",
+        result.output_tokens
+    );
+
+    println!(
+        "Gemini validated: {} nodes, {} edges, tokens: {}in/{}out",
+        result.nodes.len(),
+        result.edges.len(),
+        result.input_tokens,
+        result.output_tokens
+    );
+}
+
+#[test]
+fn test_gemini_client_requires_api_key() {
+    let config = LlmConfig {
+        api_key: None,
+        provider: Some("gemini".to_string()),
+        model: None,
+        base_url: None,
+        openai_api_key: None,
+        openai_base_url: None,
+        max_tokens: None,
+        timeout_secs: None,
+        gemini_api_key: None,
+        gemini_base_url: None,
+    };
+
+    let result = GeminiClient::from_config(&config);
+    if std::env::var("GOOGLE_API_KEY").is_err()
+        && std::env::var("GEMINI_API_KEY").is_err()
+    {
+        assert!(result.is_err(), "Should fail without Gemini API key");
+    }
+}
+
+// ============================================================
 // Token Tracking
 // ============================================================
 
@@ -220,6 +362,8 @@ fn test_anthropic_client_requires_api_key() {
         openai_base_url: None,
         max_tokens: None,
         timeout_secs: None,
+        gemini_api_key: None,
+        gemini_base_url: None,
     };
 
     // If ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are set in env,
@@ -243,6 +387,8 @@ fn test_openai_client_requires_api_key() {
         openai_base_url: None,
         max_tokens: None,
         timeout_secs: None,
+        gemini_api_key: None,
+        gemini_base_url: None,
     };
 
     let result = OpenAiClient::from_config(&config);
@@ -263,6 +409,8 @@ async fn test_anthropic_invalid_key_returns_error() {
         openai_base_url: None,
         max_tokens: Some(256),
         timeout_secs: Some(30),
+        gemini_api_key: None,
+        gemini_base_url: None,
     };
 
     let client = AnthropicClient::from_config(&config).unwrap();
@@ -288,6 +436,8 @@ async fn test_openai_invalid_key_returns_error() {
         openai_base_url: std::env::var("OPENAI_BASE_URL").ok(),
         max_tokens: Some(256),
         timeout_secs: Some(30),
+        gemini_api_key: None,
+        gemini_base_url: None,
     };
 
     let client = OpenAiClient::from_config(&config).unwrap();

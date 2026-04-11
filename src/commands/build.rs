@@ -9,6 +9,7 @@ use crate::config::GlobalConfig;
 use crate::graph::{KnowledgeGraph, Node};
 use crate::ingest::cache::{hash_file_contents, IncrementalCache};
 use crate::llm::client::AnthropicClient;
+use crate::llm::gemini::GeminiClient;
 use crate::llm::openai::OpenAiClient;
 use crate::llm::ExtractionMode;
 use crate::parser::ParserRegistry;
@@ -17,6 +18,7 @@ use anyhow::Context;
 use indicatif::{ProgressBar, ProgressStyle};
 use rayon::prelude::*;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
 /// Arguments for the `build` subcommand.
@@ -42,6 +44,10 @@ pub struct BuildArgs {
     #[arg(long, default_value = "normal")]
     pub mode: String,
 
+    /// Number of concurrent LLM extraction requests (minimum 1)
+    #[arg(long, default_value_t = build_llm_extraction::DEFAULT_LLM_CONCURRENCY)]
+    pub llm_concurrency: usize,
+
     /// Skip HTML visualization generation
     #[arg(long)]
     pub no_viz: bool,
@@ -57,6 +63,10 @@ pub struct BuildArgs {
     /// Follow symbolic links during file discovery
     #[arg(long)]
     pub follow_symlinks: bool,
+
+    /// Build graph in undirected mode (Python-compatible, default: directed)
+    #[arg(long)]
+    pub undirected: bool,
 }
 
 /// A discovered file with its classification and content hash.
@@ -112,7 +122,6 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     }
 
     // Step 1: Discover files
-    #[allow(unused_mut)]
     let mut files = discover_files(&args.path, args.follow_symlinks)?;
     tracing::info!("Discovered {} supported files", files.len());
 
@@ -127,31 +136,59 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         files.extend(converted);
     }
 
-    // Step 1a: Transcribe video/audio files (if video feature enabled)
-    #[cfg(feature = "video")]
+    // Step 1a: Transcribe video/audio files (runtime — requires yt-dlp + whisper on PATH)
     {
-        let video_files: Vec<std::path::PathBuf> = files
-            .iter()
-            .filter(|(path, _)| crate::transcribe::is_video_file(path))
-            .map(|(path, _)| path.clone())
-            .collect();
+        if which::which("whisper").is_ok() {
+            let video_files: Vec<std::path::PathBuf> = files
+                .iter()
+                .filter(|(path, _)| crate::transcribe::is_video_file(path))
+                .map(|(path, _)| path.clone())
+                .collect();
 
-        if !video_files.is_empty() {
-            println!("🎬 Found {} video/audio files to transcribe", video_files.len());
-            let transcripts = crate::transcribe::transcribe_all(
-                &video_files,
-                &config.output_dir,
-                config.video.model(),
-                config.video.prompt(),
-                config.video.language(),
-            );
+            if !video_files.is_empty() {
+                println!("🎬 Found {} video/audio files to transcribe", video_files.len());
 
-            // Remove video files from the list and add transcripts as documents.
-            files.retain(|(path, _)| !crate::transcribe::is_video_file(path));
-            for transcript in transcripts {
-                files.push((transcript, crate::graph::NodeKind::Document));
+                // Auto-generate domain-aware Whisper prompt from god nodes
+                // if no explicit prompt is configured.
+                // On incremental builds, load existing graph for god node detection.
+                let whisper_prompt = config.video.prompt().or_else(|| {
+                    let graph_path = config.output_dir.join("graph.json");
+                    if graph_path.exists() {
+                        if let Ok(existing) = KnowledgeGraph::load_from_json(&graph_path) {
+                            let god_nodes = crate::report::god_nodes::find_god_nodes(&existing, 10);
+                            let prompt = crate::transcribe::build_whisper_prompt(&god_nodes);
+                            if !prompt.is_empty() { return Some(prompt); }
+                        }
+                    }
+                    None
+                });
+
+                let whisper_model = config.video.model();
+                let whisper_lang = config.video.language();
+                let transcripts = crate::transcribe::transcribe_all(
+                    &video_files,
+                    &config.output_dir,
+                    &whisper_model,
+                    whisper_prompt.as_deref(),
+                    whisper_lang.as_deref(),
+                );
+
+                // Remove video files from the list and add transcripts as documents.
+                files.retain(|(path, _)| !crate::transcribe::is_video_file(path));
+                for transcript in transcripts {
+                    files.push((transcript, crate::graph::NodeKind::Document));
+                }
+                tracing::info!("Transcription complete, {} transcripts added", files.len());
             }
-            tracing::info!("Transcription complete, {} transcripts added", files.len());
+        } else {
+            let video_count = files.iter().filter(|(path, _)| {
+                crate::transcribe::is_video_file(path)
+            }).count();
+            if video_count > 0 {
+                tracing::warn!(
+                    "Found {video_count} video/audio files but whisper not on PATH. Install whisper for transcription."
+                );
+            }
         }
     }
 
@@ -217,7 +254,7 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         let mut g = if graph_path.exists() {
             KnowledgeGraph::load_from_json(&graph_path)?
         } else {
-            KnowledgeGraph::new()
+            KnowledgeGraph::new_with_mode(!args.undirected)
         };
 
         let current_owned: Vec<String> = file_entries
@@ -237,7 +274,7 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
 
         g
     } else {
-        KnowledgeGraph::new()
+        KnowledgeGraph::new_with_mode(!args.undirected)
     };
 
     // Step 3: Build/update graph skeleton
@@ -294,23 +331,27 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
 
     // Step 4b: LLM extraction — semantic analysis of non-code files
     let extraction_mode = ExtractionMode::from_str_lossy(&args.mode);
-    let llm_client: Option<Box<dyn crate::llm::LlmClient>> = match config.llm.provider_name() {
+    let llm_client: Option<Arc<dyn crate::llm::LlmClient>> = match config.llm.provider_name().as_str() {
         "openai" | "gpt" => OpenAiClient::from_config(&config.llm)
             .ok()
-            .map(|c| Box::new(c) as Box<dyn crate::llm::LlmClient>),
+            .map(|c| Arc::new(c) as Arc<dyn crate::llm::LlmClient>),
+        "gemini" | "google" => GeminiClient::from_config(&config.llm)
+            .ok()
+            .map(|c| Arc::new(c) as Arc<dyn crate::llm::LlmClient>),
         _ => AnthropicClient::from_config(&config.llm)
             .ok()
-            .map(|c| Box::new(c) as Box<dyn crate::llm::LlmClient>),
+            .map(|c| Arc::new(c) as Arc<dyn crate::llm::LlmClient>),
     };
 
-    let llm_stats = if let Some(client) = &llm_client {
+    let llm_stats = if let Some(client) = llm_client {
         let stats = build_llm_extraction::run_llm_extraction(
             &mut graph,
             &entries_to_process,
             &args.path,
             extraction_mode,
-            client.as_ref(),
+            client,
             &config.output_dir,
+            args.llm_concurrency,
         )
         .await;
         Some(stats)
@@ -318,6 +359,13 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         tracing::debug!("LLM extraction skipped (no API key configured)");
         None
     };
+
+    // Step 4c: Semantic merge deduplication (Level 3)
+    // Merge near-duplicate nodes with similar labels and same kind.
+    let merged_count = graph.semantic_merge_dedup(2);
+    if merged_count > 0 {
+        tracing::info!("Semantic dedup: merged {merged_count} duplicate nodes");
+    }
 
     // Step 5: Clustering — community detection
     let (community_count, modularity) = cluster::cluster_graph(&mut graph);
@@ -348,6 +396,11 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     let manifest_path = config.output_dir.join("manifest.json");
     generate_manifest(&file_entries, &args.path, &manifest_path)?;
     tracing::info!("Manifest saved to: {}", manifest_path.display());
+
+    // Step 6c: Generate .graphify_detect.json (detection metadata for benchmarking)
+    let detect_path = config.output_dir.join(".graphify_detect.json");
+    generate_detect_json(&file_entries, &args.path, &detect_path)?;
+    tracing::info!("Detection metadata saved to: {}", detect_path.display());
 
     // Summary
     print_summary(
@@ -522,6 +575,67 @@ fn generate_manifest(
 
     let json = serde_json::to_string_pretty(&manifest)?;
     std::fs::write(output, json).context("Failed to write manifest.json")?;
+    Ok(())
+}
+
+/// Generate `.graphify_detect.json` — detection metadata matching Python's detect() output.
+/// Contains file counts by type, total word count, and per-type file lists.
+fn generate_detect_json(
+    entries: &[FileEntry],
+    root: &std::path::Path,
+    output: &std::path::Path,
+) -> anyhow::Result<()> {
+    use std::collections::HashMap;
+
+    let mut files_by_kind: HashMap<&str, Vec<String>> = HashMap::new();
+    let mut total_words = 0usize;
+
+    for entry in entries {
+        let rel = entry
+            .path
+            .strip_prefix(root)
+            .unwrap_or(&entry.path)
+            .to_string_lossy()
+            .to_string();
+
+        let kind_key = match entry.kind {
+            crate::graph::NodeKind::Code => "code",
+            crate::graph::NodeKind::Document => "document",
+            crate::graph::NodeKind::Paper => "paper",
+            crate::graph::NodeKind::Image => "image",
+            crate::graph::NodeKind::Rationale => "document",
+        };
+
+        files_by_kind.entry(kind_key).or_default().push(rel);
+
+        // Count words for text-based files
+        if matches!(
+            entry.kind,
+            crate::graph::NodeKind::Code
+                | crate::graph::NodeKind::Document
+                | crate::graph::NodeKind::Paper
+        ) {
+            if let Ok(content) = std::fs::read_to_string(&entry.path) {
+                total_words += content.split_whitespace().count();
+            }
+        }
+    }
+
+    let detect = serde_json::json!({
+        "files": {
+            "code": files_by_kind.get("code").unwrap_or(&vec![]),
+            "document": files_by_kind.get("document").unwrap_or(&vec![]),
+            "paper": files_by_kind.get("paper").unwrap_or(&vec![]),
+            "image": files_by_kind.get("image").unwrap_or(&vec![]),
+            "video": files_by_kind.get("video").unwrap_or(&vec![]),
+        },
+        "total_files": entries.len(),
+        "total_words": total_words,
+        "needs_graph": entries.len() > 1,
+    });
+
+    let json = serde_json::to_string_pretty(&detect)?;
+    std::fs::write(output, json).context("Failed to write .graphify_detect.json")?;
     Ok(())
 }
 

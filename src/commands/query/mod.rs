@@ -134,7 +134,7 @@ async fn run_search(args: SearchArgs) -> anyhow::Result<()> {
             } else {
                 TraversalMode::Bfs
             };
-            let (nodes, truncated) = traverse(&graph, &seeds, args.budget, mode);
+            let (nodes, truncated) = traverse(&graph, &seeds, args.budget, mode, None);
             source_node_ids = nodes
                 .iter()
                 .filter_map(|&idx| graph.node_id(idx).map(|s| s.to_string()))

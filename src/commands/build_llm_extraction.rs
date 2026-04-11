@@ -1,7 +1,8 @@
 //! LLM extraction step for the build pipeline.
 //!
-//! Processes non-code files (documents, papers, images) through the Claude API
+//! Processes non-code files (documents, papers, images) through the LLM API
 //! for semantic entity and relationship extraction.
+//! Uses bounded concurrency (default: 3) via tokio::Semaphore.
 
 use crate::commands::build::FileEntry;
 use crate::graph::{KnowledgeGraph, NodeKind};
@@ -9,10 +10,14 @@ use crate::ingest;
 use crate::ingest::cache::{hash_file_contents, SemanticCache};
 use crate::llm::extraction::parse_response;
 use crate::llm::token_tracker::TokenTracker;
-use crate::llm::{ExtractionMode, LlmClient};
+use crate::llm::{ExtractionMode, ExtractionResult, LlmClient};
 use indicatif::{ProgressBar, ProgressStyle};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use tokio::sync::Semaphore;
+
+/// Default number of concurrent LLM extraction requests.
+pub const DEFAULT_LLM_CONCURRENCY: usize = 3;
 
 /// Result of running LLM extraction on all non-code files.
 pub(crate) struct LlmExtractionStats {
@@ -21,15 +26,24 @@ pub(crate) struct LlmExtractionStats {
     pub token_tracker: Arc<TokenTracker>,
 }
 
+/// Outcome of a single file's extraction (returned from spawned task).
+struct FileExtraction {
+    source_file: String,
+    content_hash: String,
+    result: Result<ExtractionResult, String>,
+}
+
 /// Run LLM extraction on non-code files and merge results into the graph.
 /// Uses semantic cache to skip re-extraction of unchanged files.
+/// Runs up to `concurrency` parallel LLM requests via tokio::Semaphore.
 pub(crate) async fn run_llm_extraction(
     graph: &mut KnowledgeGraph,
     entries: &[&FileEntry],
     root: &Path,
     mode: ExtractionMode,
-    client: &dyn LlmClient,
+    client: Arc<dyn LlmClient>,
     output_dir: &Path,
+    concurrency: usize,
 ) -> LlmExtractionStats {
     let token_tracker = Arc::new(TokenTracker::new());
     let mut nodes_added = 0usize;
@@ -50,7 +64,7 @@ pub(crate) async fn run_llm_extraction(
     }
 
     tracing::info!(
-        "LLM extraction: {} non-code files (mode: {mode:?})",
+        "LLM extraction: {} non-code files (mode: {mode:?}, concurrency: {concurrency})",
         non_code.len()
     );
 
@@ -61,6 +75,10 @@ pub(crate) async fn run_llm_extraction(
             .expect("valid template"),
     );
 
+    // Phase 1: Apply cache hits immediately (no LLM call needed).
+    // Collect tasks that need actual LLM extraction.
+    let mut llm_tasks: Vec<(PathBuf, NodeKind, String, String)> = Vec::new();
+
     for entry in &non_code {
         let source_file = entry
             .path
@@ -69,8 +87,9 @@ pub(crate) async fn run_llm_extraction(
             .to_string_lossy()
             .to_string();
 
-        // Check semantic cache — skip LLM call if content unchanged.
         let content_hash = hash_file_contents(&entry.path).unwrap_or_default();
+
+        // Check semantic cache — apply immediately if hit.
         if !content_hash.is_empty() {
             if let Some(cached_json) = semantic_cache.get(&content_hash) {
                 let extraction = parse_response(&cached_json, &source_file);
@@ -92,80 +111,107 @@ pub(crate) async fn run_llm_extraction(
             }
         }
 
-        let result = match &entry.kind {
-            NodeKind::Image => {
-                let mime = match mime_from_extension(&entry.path) {
-                    Some(m) => m,
-                    None => {
-                        tracing::debug!("Skipping unsupported image: {source_file}");
+        llm_tasks.push((
+            entry.path.clone(),
+            entry.kind.clone(),
+            source_file,
+            content_hash,
+        ));
+    }
+
+    // Phase 2: Run LLM extraction in parallel with bounded concurrency.
+    // LlmClient is Send + Sync, so Arc<dyn LlmClient> can cross spawn boundaries.
+    if !llm_tasks.is_empty() {
+        let sem = Arc::new(Semaphore::new(concurrency.max(1)));
+        let mut handles = Vec::with_capacity(llm_tasks.len());
+
+        for (path, kind, source_file, content_hash) in llm_tasks {
+            let permit = Arc::clone(&sem);
+            let client = Arc::clone(&client);
+            let pb = pb.clone();
+
+            // Pre-read file content on current thread (filesystem I/O).
+            let file_input = prepare_file_input(&path, &kind, &source_file);
+
+            handles.push(tokio::spawn(async move {
+                let _permit = permit.acquire().await.expect("semaphore closed");
+
+                let result = match file_input {
+                    FileInput::Text(text) => {
+                        client.extract_text(&text, &source_file, mode).await
+                    }
+                    FileInput::Image(data, mime) => {
+                        client.extract_image(&data, mime, &source_file, mode).await
+                    }
+                    FileInput::Skip => {
                         pb.inc(1);
-                        continue;
+                        return FileExtraction {
+                            source_file,
+                            content_hash,
+                            result: Err("skipped".to_string()),
+                        };
                     }
                 };
-                if let Ok(img) = std::fs::read(&entry.path) {
-                    client
-                        .extract_image(&img, mime, &source_file, mode)
-                        .await
-                } else {
-                    pb.inc(1);
-                    continue;
-                }
-            }
-            _ => {
-                // Extract text: use format-specific extractors for binary files,
-                // fall back to read_to_string for plain-text documents.
-                let text = match extract_file_text(&entry.path) {
-                    Ok(t) if !t.is_empty() => t,
-                    Ok(_) => {
-                        tracing::debug!("No extractable text in {source_file}");
-                        pb.inc(1);
-                        continue;
-                    }
-                    Err(e) => {
-                        tracing::warn!("Failed to extract text from {source_file}: {e}");
-                        pb.inc(1);
-                        continue;
-                    }
-                };
-                client
-                    .extract_text(&text, &source_file, mode)
-                    .await
-            }
-        };
 
-        match result {
-            Ok(extraction) => {
-                token_tracker.record(extraction.input_tokens, extraction.output_tokens);
-
-                // Cache the raw LLM response for future reuse.
-                if !content_hash.is_empty() {
-                    if let Some(ref raw) = extraction.raw_json {
-                        if let Err(e) = semantic_cache.put(&content_hash, raw) {
-                            tracing::debug!("Failed to cache extraction for {source_file}: {e}");
-                        }
-                    }
+                pb.inc(1);
+                FileExtraction {
+                    source_file,
+                    content_hash,
+                    result: result.map_err(|e| e.to_string()),
                 }
-
-                for node in extraction.nodes {
-                    graph.add_node(node);
-                    nodes_added += 1;
-                }
-                for (from, to, edge) in extraction.edges {
-                    if graph.add_edge(&from, &to, edge).is_some() {
-                        edges_added += 1;
-                    }
-                }
-                for he in extraction.hyperedges {
-                    graph.add_hyperedge(he);
-                }
-            }
-            Err(e) => {
-                token_tracker.record_error();
-                tracing::warn!("LLM extraction failed for {source_file}: {e}");
-            }
+            }));
         }
 
-        pb.inc(1);
+        // Collect results and merge into graph (sequential — graph is not Sync).
+        for handle in handles {
+            let extraction = match handle.await {
+                Ok(ext) => ext,
+                Err(e) => {
+                    tracing::warn!("LLM task panicked: {e}");
+                    continue;
+                }
+            };
+
+            match extraction.result {
+                Ok(result) => {
+                    token_tracker.record(result.input_tokens, result.output_tokens);
+
+                    // Cache the raw LLM response for future reuse.
+                    if !extraction.content_hash.is_empty() {
+                        if let Some(ref raw) = result.raw_json {
+                            if let Err(e) = semantic_cache.put(&extraction.content_hash, raw) {
+                                tracing::debug!(
+                                    "Failed to cache extraction for {}: {e}",
+                                    extraction.source_file
+                                );
+                            }
+                        }
+                    }
+
+                    for node in result.nodes {
+                        graph.add_node(node);
+                        nodes_added += 1;
+                    }
+                    for (from, to, edge) in result.edges {
+                        if graph.add_edge(&from, &to, edge).is_some() {
+                            edges_added += 1;
+                        }
+                    }
+                    for he in result.hyperedges {
+                        graph.add_hyperedge(he);
+                    }
+                }
+                Err(msg) => {
+                    if msg != "skipped" {
+                        token_tracker.record_error();
+                        tracing::warn!(
+                            "LLM extraction failed for {}: {msg}",
+                            extraction.source_file
+                        );
+                    }
+                }
+            }
+        }
     }
 
     pb.finish_with_message("done");
@@ -175,6 +221,43 @@ pub(crate) async fn run_llm_extraction(
         nodes_added,
         edges_added,
         token_tracker,
+    }
+}
+
+/// Pre-read file content for extraction (filesystem I/O on caller thread).
+enum FileInput {
+    Text(String),
+    Image(Vec<u8>, &'static str),
+    Skip,
+}
+
+/// Prepare file input by reading content and determining extraction type.
+fn prepare_file_input(path: &Path, kind: &NodeKind, source_file: &str) -> FileInput {
+    match kind {
+        NodeKind::Image => {
+            let mime = match mime_from_extension(path) {
+                Some(m) => m,
+                None => {
+                    tracing::debug!("Skipping unsupported image: {source_file}");
+                    return FileInput::Skip;
+                }
+            };
+            match std::fs::read(path) {
+                Ok(data) => FileInput::Image(data, mime),
+                Err(_) => FileInput::Skip,
+            }
+        }
+        _ => match extract_file_text(path) {
+            Ok(text) if !text.is_empty() => FileInput::Text(text),
+            Ok(_) => {
+                tracing::debug!("No extractable text in {source_file}");
+                FileInput::Skip
+            }
+            Err(e) => {
+                tracing::warn!("Failed to extract text from {source_file}: {e}");
+                FileInput::Skip
+            }
+        },
     }
 }
 

@@ -29,6 +29,8 @@ pub enum ExportFormat {
     Canvas,
     Svg,
     Neo4j,
+    /// Wiki export — generates spec-style wiki articles (index + communities + god nodes).
+    Wiki,
 }
 
 impl ExportFormat {
@@ -42,13 +44,14 @@ impl ExportFormat {
             "canvas" => Some(Self::Canvas),
             "svg" => Some(Self::Svg),
             "neo4j" | "cypher" => Some(Self::Neo4j),
+            "wiki" => Some(Self::Wiki),
             _ => None,
         }
     }
 
     /// All valid format names (for error messages).
     pub fn valid_names() -> &'static [&'static str] {
-        &["json", "html", "graphml", "obsidian", "canvas", "svg", "neo4j"]
+        &["json", "html", "graphml", "obsidian", "canvas", "svg", "neo4j", "wiki"]
     }
 }
 
@@ -66,5 +69,10 @@ pub fn export_graph(
         ExportFormat::Canvas => canvas::export(graph, output),
         ExportFormat::Svg => svg::export(graph, output),
         ExportFormat::Neo4j => neo4j::export(graph, output),
+        ExportFormat::Wiki => {
+            // Wiki export delegates to Obsidian vault format
+            // (same as `spec` command — community + god-node articles).
+            obsidian::export(graph, output)
+        }
     }
 }

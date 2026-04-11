@@ -208,8 +208,7 @@ pub fn classify_file(path: &Path) -> Option<NodeKind> {
         // Images
         "png" | "jpg" | "jpeg" | "gif" | "svg" | "webp" => Some(NodeKind::Image),
 
-        // Video/Audio (transcribed to text, then treated as documents)
-        #[cfg(feature = "video")]
+        // Video/Audio — runtime-detected (requires whisper on PATH for transcription)
         "mp4" | "mov" | "webm" | "mkv" | "avi" | "m4v" | "mp3" | "wav" | "m4a" | "ogg" => {
             Some(NodeKind::Document)
         }

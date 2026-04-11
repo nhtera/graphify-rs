@@ -109,3 +109,25 @@ pub struct Edge {
 fn default_weight() -> f64 {
     1.0
 }
+
+/// Generate a deterministic, content-addressable node ID from parts.
+/// Matches Python's `_make_id()` for cross-version graph compatibility.
+/// Concatenates parts, strips non-alphanumeric chars (except underscore),
+/// converts to lowercase.
+pub fn make_id(parts: &[&str]) -> String {
+    let combined = parts.join("_");
+    combined
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>()
+        .split('_')
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("_")
+}

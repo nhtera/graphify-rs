@@ -3,7 +3,6 @@
 use crate::graph::KnowledgeGraph;
 use crate::utils::tokenizer::estimate_tokens;
 use petgraph::stable_graph::NodeIndex;
-use petgraph::visit::{Bfs, Dfs};
 use std::collections::HashSet;
 
 use super::query_format::format_node_line;
@@ -14,18 +13,20 @@ pub enum TraversalMode {
     Dfs,
 }
 
-/// BFS or DFS traversal from seed nodes with token budget.
+/// BFS or DFS traversal from seed nodes with token budget and optional depth limit.
 pub fn traverse(
     graph: &KnowledgeGraph,
     seeds: &[NodeIndex],
     budget: usize,
     mode: TraversalMode,
+    max_depth: Option<usize>,
 ) -> (Vec<NodeIndex>, bool) {
     let inner = graph.inner();
     let mut visited: HashSet<NodeIndex> = HashSet::new();
     let mut collected: Vec<NodeIndex> = Vec::new();
     let mut tokens_used = 0usize;
     let mut budget_hit = false;
+    let depth_limit = max_depth.unwrap_or(usize::MAX);
 
     for &seed in seeds {
         if budget_hit {
@@ -33,20 +34,43 @@ pub fn traverse(
         }
         match mode {
             TraversalMode::Bfs => {
-                let mut bfs = Bfs::new(inner, seed);
-                while let Some(idx) = bfs.next(inner) {
+                // Manual BFS with depth tracking
+                let mut queue = std::collections::VecDeque::new();
+                queue.push_back((seed, 0usize));
+                while let Some((idx, depth)) = queue.pop_front() {
+                    if depth > depth_limit {
+                        continue;
+                    }
                     if try_collect(graph, idx, &mut visited, &mut collected, &mut tokens_used, budget) {
                         budget_hit = true;
                         break;
                     }
+                    if depth < depth_limit {
+                        for neighbor in inner.neighbors(idx) {
+                            if !visited.contains(&neighbor) {
+                                queue.push_back((neighbor, depth + 1));
+                            }
+                        }
+                    }
                 }
             }
             TraversalMode::Dfs => {
-                let mut dfs = Dfs::new(inner, seed);
-                while let Some(idx) = dfs.next(inner) {
+                // Manual DFS with depth tracking
+                let mut stack = vec![(seed, 0usize)];
+                while let Some((idx, depth)) = stack.pop() {
+                    if depth > depth_limit {
+                        continue;
+                    }
                     if try_collect(graph, idx, &mut visited, &mut collected, &mut tokens_used, budget) {
                         budget_hit = true;
                         break;
+                    }
+                    if depth < depth_limit {
+                        for neighbor in inner.neighbors(idx) {
+                            if !visited.contains(&neighbor) {
+                                stack.push((neighbor, depth + 1));
+                            }
+                        }
                     }
                 }
             }

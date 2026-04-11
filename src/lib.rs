@@ -44,8 +44,7 @@ pub mod llm;
 pub mod parser;
 /// Report generation: god nodes, surprising connections, gaps, questions.
 pub mod report;
-/// Video/audio transcription via yt-dlp + whisper CLI (behind `video` feature).
-#[cfg(feature = "video")]
+/// Video/audio transcription via yt-dlp + whisper CLI (runtime-detected).
 pub mod transcribe;
 /// Shared utilities: tokenizer, content hashing.
 pub mod utils;

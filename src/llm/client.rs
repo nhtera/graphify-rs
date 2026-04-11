@@ -42,8 +42,8 @@ impl AnthropicClient {
         Ok(Self {
             http,
             api_key,
-            model: config.model_name().to_string(),
-            base_url: config.api_base_url().to_string(),
+            model: config.model_name(),
+            base_url: config.api_base_url(),
             max_tokens: config.max_output_tokens(),
         })
     }
@@ -133,7 +133,14 @@ impl LlmClient for AnthropicClient {
                 "{source_file}: truncating {len} chars to {MAX_INPUT_CHARS}",
                 len = text.len()
             );
-            &text[..MAX_INPUT_CHARS]
+            // Find a safe UTF-8 boundary at or before MAX_INPUT_CHARS.
+            let boundary = text
+                .char_indices()
+                .take_while(|(i, _)| *i < MAX_INPUT_CHARS)
+                .last()
+                .map(|(i, c)| i + c.len_utf8())
+                .unwrap_or(0);
+            &text[..boundary]
         } else {
             text
         };

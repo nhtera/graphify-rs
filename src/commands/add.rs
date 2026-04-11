@@ -53,7 +53,6 @@ pub async fn run(args: AddArgs) -> anyhow::Result<()> {
         SourceKind::Xlsx => ingest_xlsx(&args.source, &args)?,
         SourceKind::ImageUrl => ingest_image_url(&args.source, &args).await?,
         SourceKind::RemotePdf => ingest_remote_pdf(&args.source, &args).await?,
-        #[cfg(feature = "video")]
         SourceKind::YouTube => ingest_youtube(&args.source, &args).await?,
     };
 
@@ -421,9 +420,8 @@ async fn ingest_remote_pdf(source: &str, args: &AddArgs) -> anyhow::Result<(Stri
     Ok((node_id, node, text))
 }
 
-/// Ingest a YouTube video URL into the graph (feature-gated).
-/// Downloads audio via yt-dlp, transcribes via whisper.
-#[cfg(feature = "video")]
+/// Ingest a YouTube video URL into the graph.
+/// Downloads audio via yt-dlp, transcribes via whisper (runtime-detected).
 async fn ingest_youtube(source: &str, args: &AddArgs) -> anyhow::Result<(String, Node, String)> {
     let node_id = source_to_node_id(source);
     let sources_dir = args.output.join("sources");

@@ -39,15 +39,15 @@ impl OpenAiClient {
             .timeout(config.timeout())
             .build()?;
 
-        let model = config.model.as_deref()
-            .or_else(|| std::env::var("OPENAI_MODEL").ok().map(|s| Box::leak(s.into_boxed_str()) as &str))
-            .unwrap_or("gpt-4o-mini");
+        let model = config.model.clone()
+            .or_else(|| std::env::var("OPENAI_MODEL").ok())
+            .unwrap_or_else(|| "gpt-4o-mini".to_string());
 
         Ok(Self {
             http,
             api_key,
-            model: model.to_string(),
-            base_url: config.openai_base_url().to_string(),
+            model,
+            base_url: config.openai_base_url(),
             max_tokens: config.max_output_tokens(),
         })
     }
@@ -124,7 +124,14 @@ impl LlmClient for OpenAiClient {
                 "{source_file}: truncating {len} chars to {MAX_INPUT_CHARS}",
                 len = text.len()
             );
-            &text[..MAX_INPUT_CHARS]
+            // Find a safe UTF-8 boundary at or before MAX_INPUT_CHARS.
+            let boundary = text
+                .char_indices()
+                .take_while(|(i, _)| *i < MAX_INPUT_CHARS)
+                .last()
+                .map(|(i, c)| i + c.len_utf8())
+                .unwrap_or(0);
+            &text[..boundary]
         } else {
             text
         };

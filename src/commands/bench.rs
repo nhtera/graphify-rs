@@ -76,7 +76,7 @@ pub async fn run(args: BenchArgs) -> anyhow::Result<()> {
     let mut question_results = Vec::new();
     for q in &questions {
         let seeds = search_nodes(&graph, q);
-        let (nodes, truncated) = traverse(&graph, &seeds, args.budget, TraversalMode::Bfs);
+        let (nodes, truncated) = traverse(&graph, &seeds, args.budget, TraversalMode::Bfs, None);
         let result_text = format_results(&graph, &nodes, truncated, args.budget);
         let result_tokens = estimate_tokens(&result_text);
         question_results.push(QuestionResult {

@@ -17,6 +17,7 @@ pub mod install_templates;
 pub mod lint;
 pub mod query;
 pub mod report;
+pub mod save_result;
 pub mod serve;
 pub mod serve_tools;
 pub mod spec;

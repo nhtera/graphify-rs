@@ -5,7 +5,7 @@
 
 mod types;
 
-pub use types::{Confidence, Edge, EdgeKind, Node, NodeKind};
+pub use types::{Confidence, Edge, EdgeKind, Node, NodeKind, make_id};
 
 use petgraph::stable_graph::{EdgeIndex, NodeIndex, StableGraph};
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
@@ -16,6 +16,7 @@ use std::collections::{HashMap, HashSet};
 /// The core knowledge graph — wraps petgraph StableGraph (directed).
 /// Directed edges preserve semantic fidelity (calls, imports, extends).
 /// Use `neighbors_undirected()` for undirected queries during clustering.
+/// Set `directed_mode` to false for Python-compatible undirected output.
 pub struct KnowledgeGraph {
     /// Underlying petgraph directed graph.
     graph: StableGraph<Node, Edge, Directed>,
@@ -23,16 +24,41 @@ pub struct KnowledgeGraph {
     node_index: HashMap<String, NodeIndex>,
     /// Hyperedges (multi-node group relationships from LLM).
     hyperedges: Vec<crate::llm::Hyperedge>,
+    /// Whether the graph is conceptually directed (true) or undirected (false).
+    /// Internally always stored as directed; this flag controls JSON output
+    /// and how the graph is interpreted when loaded.
+    directed_mode: bool,
 }
 
 impl KnowledgeGraph {
-    /// Create an empty knowledge graph.
+    /// Create an empty knowledge graph (directed mode by default).
     pub fn new() -> Self {
         Self {
             graph: StableGraph::new(),
             node_index: HashMap::new(),
             hyperedges: Vec::new(),
+            directed_mode: true,
         }
+    }
+
+    /// Create an empty knowledge graph with explicit directed/undirected mode.
+    pub fn new_with_mode(directed: bool) -> Self {
+        Self {
+            graph: StableGraph::new(),
+            node_index: HashMap::new(),
+            hyperedges: Vec::new(),
+            directed_mode: directed,
+        }
+    }
+
+    /// Whether this graph is in directed mode.
+    pub fn is_directed(&self) -> bool {
+        self.directed_mode
+    }
+
+    /// Set the directed mode flag.
+    pub fn set_directed(&mut self, directed: bool) {
+        self.directed_mode = directed;
     }
 
     /// Add a node. Returns NodeIndex. If node with same ID exists, returns existing index.
@@ -127,6 +153,37 @@ impl KnowledgeGraph {
             .collect()
     }
 
+    /// Get all neighbors with their connecting edge info (both directions).
+    /// Returns (neighbor_node, edge, direction) triples.
+    /// `direction` is "outgoing" or "incoming" relative to the queried node.
+    /// Unlike `neighbors_undirected()`, this returns ALL edges including
+    /// multi-edges between the same node pair (e.g., calls + imports).
+    pub fn neighbors_with_edges(&self, id: &str) -> Vec<(&Node, &Edge, &'static str)> {
+        let Some(&idx) = self.node_index.get(id) else {
+            return vec![];
+        };
+
+        let mut results = Vec::new();
+
+        // Outgoing edges: node → neighbor
+        for edge_ref in self.graph.edges_directed(idx, Direction::Outgoing) {
+            let neighbor_idx = edge_ref.target();
+            if let Some(node) = self.graph.node_weight(neighbor_idx) {
+                results.push((node, edge_ref.weight(), "outgoing"));
+            }
+        }
+
+        // Incoming edges: neighbor → node
+        for edge_ref in self.graph.edges_directed(idx, Direction::Incoming) {
+            let neighbor_idx = edge_ref.source();
+            if let Some(node) = self.graph.node_weight(neighbor_idx) {
+                results.push((node, edge_ref.weight(), "incoming"));
+            }
+        }
+
+        results
+    }
+
     /// Merge another graph into this one.
     /// Nodes are deduplicated by ID (existing nodes are kept).
     /// All edges from the other graph are added.
@@ -182,7 +239,7 @@ impl KnowledgeGraph {
             .collect();
 
         let json = GraphJson {
-            directed: true,
+            directed: self.directed_mode,
             nodes,
             edges,
             hyperedges: &self.hyperedges,
@@ -200,12 +257,17 @@ impl KnowledgeGraph {
         /// Deserialization struct matching save format.
         #[derive(Deserialize)]
         struct GraphJson {
-            #[allow(dead_code)]
+            #[serde(default = "default_directed")]
             directed: bool,
             nodes: Vec<Node>,
             edges: Vec<EdgeJson>,
             #[serde(default)]
             hyperedges: Vec<crate::llm::Hyperedge>,
+        }
+
+        /// Default: directed = true (backward compat for files without the field).
+        fn default_directed() -> bool {
+            true
         }
 
         #[derive(Deserialize)]
@@ -219,7 +281,7 @@ impl KnowledgeGraph {
         let content = std::fs::read_to_string(path)?;
         let data: GraphJson = serde_json::from_str(&content)?;
 
-        let mut kg = KnowledgeGraph::new();
+        let mut kg = KnowledgeGraph::new_with_mode(data.directed);
 
         // Reconstruct nodes
         for node in data.nodes {
@@ -299,6 +361,129 @@ impl KnowledgeGraph {
             })
             .collect()
     }
+
+    /// Semantic merge deduplication (Level 3).
+    /// Groups nodes by normalized label and merges near-duplicates
+    /// (same NodeKind, Levenshtein distance ≤ threshold).
+    /// All edges pointing to merged nodes are redirected to the surviving node.
+    /// Returns the number of nodes merged.
+    pub fn semantic_merge_dedup(&mut self, distance_threshold: usize) -> usize {
+        use std::collections::BTreeMap;
+
+        // Build normalized label → list of (id, kind) for grouping.
+        let nodes: Vec<(String, String, NodeKind)> = self
+            .graph
+            .node_weights()
+            .map(|n| {
+                let normalized = normalize_label(&n.label);
+                (n.id.clone(), normalized, n.kind.clone())
+            })
+            .collect();
+
+        // Group by (normalized_label_prefix, kind) for candidate pairs.
+        // Use first 3 chars as bucket key to avoid O(n²) comparison.
+        let mut buckets: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+        for (id, norm, kind) in &nodes {
+            let prefix = norm.chars().take(3).collect::<String>();
+            let kind_str = format!("{kind:?}");
+            buckets
+                .entry((prefix, kind_str))
+                .or_default()
+                .push(id.clone());
+        }
+
+        // Find merge pairs within each bucket.
+        let mut merge_map: HashMap<String, String> = HashMap::new(); // old_id → surviving_id
+
+        for (_, ids) in &buckets {
+            if ids.len() < 2 {
+                continue;
+            }
+            for i in 0..ids.len() {
+                if merge_map.contains_key(&ids[i]) {
+                    continue;
+                }
+                let Some(node_i) = self.get_node(&ids[i]) else {
+                    continue;
+                };
+                let label_i = normalize_label(&node_i.label);
+                let kind_i = node_i.kind.clone();
+
+                for j in (i + 1)..ids.len() {
+                    if merge_map.contains_key(&ids[j]) {
+                        continue;
+                    }
+                    let Some(node_j) = self.get_node(&ids[j]) else {
+                        continue;
+                    };
+                    // Same kind check
+                    if node_j.kind != kind_i {
+                        continue;
+                    }
+                    let label_j = normalize_label(&node_j.label);
+
+                    let dist = strsim::levenshtein(&label_i, &label_j);
+                    if dist <= distance_threshold && dist > 0 {
+                        // Keep the node with the shorter ID (more likely the AST-derived one).
+                        if ids[i].len() <= ids[j].len() {
+                            merge_map.insert(ids[j].clone(), ids[i].clone());
+                        } else {
+                            merge_map.insert(ids[i].clone(), ids[j].clone());
+                        }
+                    }
+                }
+            }
+        }
+
+        if merge_map.is_empty() {
+            return 0;
+        }
+
+        let merged_count = merge_map.len();
+
+        // Redirect edges: collect all edges involving merged nodes.
+        let edge_data: Vec<(String, String, Edge)> = self
+            .graph
+            .edge_indices()
+            .filter_map(|idx| {
+                let (a, b) = self.graph.edge_endpoints(idx)?;
+                let edge = self.graph.edge_weight(idx)?.clone();
+                let src_id = self.graph.node_weight(a)?.id.clone();
+                let tgt_id = self.graph.node_weight(b)?.id.clone();
+                Some((src_id, tgt_id, edge))
+            })
+            .collect();
+
+        // Remove merged nodes (this also removes their edges).
+        for old_id in merge_map.keys() {
+            self.remove_node(old_id);
+        }
+
+        // Re-add redirected edges.
+        for (src, tgt, edge) in edge_data {
+            let new_src = merge_map.get(&src).unwrap_or(&src);
+            let new_tgt = merge_map.get(&tgt).unwrap_or(&tgt);
+            // Skip self-loops created by merging.
+            if new_src != new_tgt {
+                self.add_edge(new_src, new_tgt, edge);
+            }
+        }
+
+        tracing::info!("Semantic merge: {merged_count} duplicate nodes merged");
+        merged_count
+    }
+}
+
+/// Normalize a label for dedup comparison: lowercase, strip punctuation/underscores.
+fn normalize_label(label: &str) -> String {
+    label
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || *c == ' ')
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 impl Default for KnowledgeGraph {

@@ -9,6 +9,7 @@ mod watch_handler;
 
 use crate::graph::KnowledgeGraph;
 use crate::llm::client::AnthropicClient;
+use crate::llm::gemini::GeminiClient;
 use crate::llm::openai::OpenAiClient;
 use crate::config::GlobalConfig;
 use crate::parser::ParserRegistry;
@@ -48,8 +49,11 @@ pub async fn run(args: WatchArgs) -> anyhow::Result<()> {
 
     // Load config and construct LLM client if API key available.
     let config = GlobalConfig::load()?;
-    let llm_client: Option<Box<dyn crate::llm::LlmClient>> = match config.llm.provider_name() {
+    let llm_client: Option<Box<dyn crate::llm::LlmClient>> = match config.llm.provider_name().as_str() {
         "openai" | "gpt" => OpenAiClient::from_config(&config.llm)
+            .ok()
+            .map(|c| Box::new(c) as Box<dyn crate::llm::LlmClient>),
+        "gemini" | "google" => GeminiClient::from_config(&config.llm)
             .ok()
             .map(|c| Box::new(c) as Box<dyn crate::llm::LlmClient>),
         _ => AnthropicClient::from_config(&config.llm)

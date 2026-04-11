@@ -8,6 +8,14 @@ use crate::commands::query::query_path::find_shortest_path;
 use crate::commands::query::query_search::search_nodes;
 use crate::commands::query::query_traversal::{community_lookup, traverse, TraversalMode};
 use crate::graph::KnowledgeGraph;
+
+/// Convert EdgeKind to its serde snake_case string (matching JSON output).
+fn edge_kind_str(kind: &crate::graph::EdgeKind) -> String {
+    serde_json::to_value(kind)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_else(|| format!("{kind:?}").to_lowercase())
+}
 use crate::report::community_summary;
 use crate::report::god_nodes::find_god_nodes;
 
@@ -22,7 +30,8 @@ pub fn tool_definitions() -> serde_json::Value {
                 "properties": {
                     "query": { "type": "string", "description": "Natural language search query" },
                     "budget": { "type": "integer", "description": "Token budget for results", "default": 1500 },
-                    "dfs": { "type": "boolean", "description": "Use DFS instead of BFS", "default": false }
+                    "dfs": { "type": "boolean", "description": "Use DFS instead of BFS", "default": false },
+                    "max_depth": { "type": "integer", "description": "Maximum traversal depth (hops). Limits how far from seed nodes to explore.", "default": 6 }
                 },
                 "required": ["query"]
             }
@@ -40,11 +49,12 @@ pub fn tool_definitions() -> serde_json::Value {
         },
         {
             "name": "get_neighbors",
-            "description": "Get all neighboring nodes (incoming + outgoing) for a given node.",
+            "description": "Get neighboring nodes for a given node. Optionally filter by edge relation type.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "id": { "type": "string", "description": "Node ID or label" }
+                    "id": { "type": "string", "description": "Node ID or label" },
+                    "relation_filter": { "type": "string", "description": "Filter neighbors by edge relation type (e.g., 'calls', 'imports', 'contains'). Returns all neighbors if omitted." }
                 },
                 "required": ["id"]
             }
@@ -127,13 +137,14 @@ fn tool_query_graph(graph: &KnowledgeGraph, args: &serde_json::Value) -> Result<
     }
     let budget = args.get("budget").and_then(|v| v.as_u64()).unwrap_or(1500) as usize;
     let dfs = args.get("dfs").and_then(|v| v.as_bool()).unwrap_or(false);
+    let max_depth = args.get("max_depth").and_then(|v| v.as_u64()).map(|d| d as usize);
     let mode = if dfs { TraversalMode::Dfs } else { TraversalMode::Bfs };
 
     let seeds = search_nodes(graph, query);
     if seeds.is_empty() {
         return Ok("No matching nodes found.".to_string());
     }
-    let (nodes, truncated) = traverse(graph, &seeds, budget, mode);
+    let (nodes, truncated) = traverse(graph, &seeds, budget, mode, max_depth);
     Ok(format_results(graph, &nodes, truncated, budget))
 }
 
@@ -153,18 +164,42 @@ fn tool_get_neighbors(graph: &KnowledgeGraph, args: &serde_json::Value) -> Resul
     if id.is_empty() {
         return Err("Missing required parameter: id".to_string());
     }
-    let neighbors = graph.neighbors_undirected(id);
+    let relation_filter = args
+        .get("relation_filter")
+        .and_then(|v| v.as_str())
+        .map(|s| s.to_lowercase());
+
+    let neighbors = graph.neighbors_with_edges(id);
     if neighbors.is_empty() {
         return Ok(format!("No neighbors found for '{id}' (node may not exist)."));
     }
+
     let lines: Vec<String> = neighbors
         .iter()
-        .map(|n| {
+        .filter(|(_, edge, _)| {
+            // Apply relation_filter if specified (uses serde snake_case names)
+            if let Some(ref filter) = relation_filter {
+                let edge_kind = edge_kind_str(&edge.kind);
+                edge_kind == *filter
+            } else {
+                true
+            }
+        })
+        .map(|(n, edge, dir)| {
             let kind = format!("{:?}", n.kind).to_lowercase();
+            let edge_kind = edge_kind_str(&edge.kind);
             let src = n.source_file.as_deref().unwrap_or("?");
-            format!("NODE {} [kind={kind} src={src}]", n.id)
+            let conf = format!("{:.0}%", edge.confidence_score * 100.0);
+            format!("NODE {} [kind={kind} src={src}] -- {edge_kind} ({dir}, {conf})", n.id)
         })
         .collect();
+
+    if lines.is_empty() {
+        let filter_str = relation_filter.unwrap_or_default();
+        return Ok(format!(
+            "No neighbors found for '{id}' with relation '{filter_str}'."
+        ));
+    }
     Ok(lines.join("\n"))
 }
 
