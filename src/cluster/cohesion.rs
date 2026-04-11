@@ -6,6 +6,9 @@ use std::collections::{HashMap, HashSet};
 /// Cohesion score for a community: actual_edges / max_possible_edges (density).
 /// Returns 1.0 for a complete subgraph, 0.0 for no edges.
 /// Single node → 1.0 (trivially complete).
+///
+/// Iterates only community-node neighbors instead of the full edge list,
+/// giving O(Σ degree_in_community) instead of O(E_total).
 pub fn cohesion_score(graph: &KnowledgeGraph, community_node_ids: &[&str]) -> f64 {
     let n = community_node_ids.len();
     if n <= 1 {
@@ -18,12 +21,18 @@ pub fn cohesion_score(graph: &KnowledgeGraph, community_node_ids: &[&str]) -> f6
     let mut actual_edges = 0usize;
     let mut seen: HashSet<(&str, &str)> = HashSet::new();
 
-    for (src, tgt, _edge) in graph.edges() {
-        if id_set.contains(src) && id_set.contains(tgt) {
-            // Normalize edge pair for undirected counting
-            let pair = if src < tgt { (src, tgt) } else { (tgt, src) };
-            if seen.insert(pair) {
-                actual_edges += 1;
+    // Only iterate neighbors of community members (not the full edge list).
+    for &node_id in community_node_ids {
+        for (neighbor, _edge, _dir) in graph.neighbors_with_edges(node_id) {
+            if id_set.contains(neighbor.id.as_str()) {
+                let (a, b) = if node_id < neighbor.id.as_str() {
+                    (node_id, neighbor.id.as_str())
+                } else {
+                    (neighbor.id.as_str(), node_id)
+                };
+                if seen.insert((a, b)) {
+                    actual_edges += 1;
+                }
             }
         }
     }

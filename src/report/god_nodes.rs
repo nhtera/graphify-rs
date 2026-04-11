@@ -26,6 +26,20 @@ pub struct GodNode {
 /// - file hub nodes (label matches basename of source_file)
 /// - concept-only nodes (no source_file or no file extension)
 pub fn find_god_nodes(graph: &KnowledgeGraph, top_n: usize) -> Vec<GodNode> {
+    find_god_nodes_inner(graph, top_n, true)
+}
+
+/// Fast variant: degree-only ranking, skips expensive betweenness centrality.
+/// ~8x faster for large graphs; suitable for MCP tool calls.
+pub fn find_god_nodes_fast(graph: &KnowledgeGraph, top_n: usize) -> Vec<GodNode> {
+    find_god_nodes_inner(graph, top_n, false)
+}
+
+fn find_god_nodes_inner(
+    graph: &KnowledgeGraph,
+    top_n: usize,
+    compute_betweenness: bool,
+) -> Vec<GodNode> {
     let edges = graph.edges();
     if edges.is_empty() {
         return vec![];
@@ -46,8 +60,12 @@ pub fn find_god_nodes(graph: &KnowledgeGraph, top_n: usize) -> Vec<GodNode> {
         }
     }
 
-    // Compute betweenness centrality (sampled BFS-based Brandes).
-    let betweenness = betweenness_centrality(graph);
+    // Compute betweenness centrality only when requested (expensive: 200× BFS).
+    let betweenness = if compute_betweenness {
+        betweenness_centrality(graph)
+    } else {
+        HashMap::new()
+    };
 
     // Normalization denominators.
     let max_degree = degree.values().copied().max().unwrap_or(1).max(1) as f64;

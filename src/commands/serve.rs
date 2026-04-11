@@ -11,7 +11,7 @@ use crate::commands::query::query_search::search_nodes;
 use crate::commands::query::query_traversal::{community_lookup, traverse, TraversalMode};
 use crate::graph::KnowledgeGraph;
 use crate::report::community_summary;
-use crate::report::god_nodes::find_god_nodes;
+use crate::report::god_nodes::find_god_nodes_fast;
 
 use rmcp::{
     ServerHandler, ServiceExt,
@@ -213,7 +213,7 @@ impl GraphifyServer {
         description = "Get the most connected (hub) nodes in the graph."
     )]
     async fn god_nodes(&self, Parameters(req): Parameters<GodNodesRequest>) -> String {
-        let god_nodes = find_god_nodes(&self.graph, req.limit);
+        let god_nodes = find_god_nodes_fast(&self.graph, req.limit);
         if god_nodes.is_empty() {
             return "No god nodes found (graph may have no meaningful edges).".to_string();
         }
