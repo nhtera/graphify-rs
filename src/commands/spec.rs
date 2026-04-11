@@ -24,7 +24,7 @@ const GOD_NODE_LIMIT: usize = 10;
 #[derive(clap::Args, Debug)]
 pub struct SpecArgs {
     /// Graph data directory
-    #[arg(short, long, default_value = "./graph_data", env = "GRAPHIFY_OUTPUT")]
+    #[arg(short, long, default_value = "./graphify-out", env = "GRAPHIFY_OUTPUT")]
     pub graph_dir: PathBuf,
 
     /// Target wiki directory

@@ -26,7 +26,7 @@ pub struct SaveResultArgs {
     pub nodes: Vec<String>,
 
     /// Graph data directory
-    #[arg(short = 'g', long, default_value = "./graph_data", env = "GRAPHIFY_OUTPUT")]
+    #[arg(short = 'g', long, default_value = "./graphify-out", env = "GRAPHIFY_OUTPUT")]
     pub graph_dir: PathBuf,
 }
 

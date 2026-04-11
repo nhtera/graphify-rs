@@ -27,7 +27,7 @@ fn call_info(ext: &str) -> Option<(&'static [&'static str], &'static str)> {
         "java" => Some((&["method_invocation"], "name")),
         "c" | "h" => Some((&["call_expression"], "function")),
         // C++: call_expression + qualified identifiers
-        "cpp" => Some((&["call_expression"], "function")),
+        "cpp" | "cc" | "cxx" | "hpp" => Some((&["call_expression"], "function")),
         "rb" => Some((&["call", "method_call"], "method")),
         // C#: invocation_expression covers both free and member calls
         "cs" => Some((&["invocation_expression"], "function")),
@@ -56,7 +56,7 @@ fn language_for_ext(ext: &str) -> Option<Language> {
         "go" => Some(tree_sitter_go::LANGUAGE.into()),
         "java" => Some(tree_sitter_java::LANGUAGE.into()),
         "c" | "h" => Some(tree_sitter_c::LANGUAGE.into()),
-        "cpp" => Some(tree_sitter_cpp::LANGUAGE.into()),
+        "cpp" | "cc" | "cxx" | "hpp" => Some(tree_sitter_cpp::LANGUAGE.into()),
         "rb" => Some(tree_sitter_ruby::LANGUAGE.into()),
         "cs" => Some(tree_sitter_c_sharp::LANGUAGE.into()),
         "scala" => Some(tree_sitter_scala::LANGUAGE.into()),
@@ -312,7 +312,7 @@ fn find_enclosing_symbol(
 fn module_stem_ext(source_file: &str) -> Option<&'static str> {
     let exts = &[
         ".py", ".rs", ".ts", ".tsx", ".js", ".jsx", ".go", ".java",
-        ".c", ".h", ".cpp", ".rb", ".cs", ".scala", ".php", ".swift",
+        ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp", ".rb", ".cs", ".scala", ".php", ".swift",
         ".lua", ".zig", ".ps1", ".ex", ".exs", ".m", ".mm", ".kt", ".kts",
     ];
     exts.iter().find(|&&ext| source_file.ends_with(ext)).copied()

@@ -80,4 +80,16 @@ Without an API key, runs in AST-only mode — documents/papers/images are skippe
 - Serde rename conventions: `NodeKind` uses `snake_case`, `Confidence` uses `SCREAMING_SNAKE_CASE`, `EdgeKind` uses `snake_case`
 - Node IDs are snake_case strings (e.g., `"main_rs_parse_args"`)
 - File classification by extension — see `build_discovery.rs` for the mapping
-- `.graphifyignore` uses gitignore-style glob patterns; hardcoded skip dirs: `.git`, `node_modules`, `target`, `__pycache__`, `.venv`, `venv`, `.tox`, `dist`, `build`, `graph_data`
+- `.graphifyignore` uses gitignore-style glob patterns; hardcoded skip dirs: `.git`, `node_modules`, `target`, `__pycache__`, `.venv`, `venv`, `.tox`, `dist`, `build`, `graphify-out`
+
+<!-- graphify -->
+## Knowledge Graph (graphify-rs)
+
+This project has a knowledge graph. Query it before reading source files directly:
+
+```bash
+graphify-rs query search "<your question>"
+graphify-rs query explain "<node label>"
+graphify-rs bench   # see token savings
+```
+<!-- /graphify -->

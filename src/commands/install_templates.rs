@@ -13,14 +13,14 @@ Query it before reading raw source files — it's typically 50–100x more token
 | `graphify-rs query search "<question>"` | Search the knowledge graph |
 | `graphify-rs query path "<from>" "<to>"` | Find shortest path between nodes |
 | `graphify-rs query explain "<label>"` | Full node details + connections |
-| `graphify-rs report -g ./graph_data` | Generate analysis report |
-| `graphify-rs bench -g ./graph_data` | Benchmark token reduction |
+| `graphify-rs report -g ./graphify-out` | Generate analysis report |
+| `graphify-rs bench -g ./graphify-out` | Benchmark token reduction |
 
 ## Usage Tips
 
 - **Always query the graph first** before reading raw source files
 - Use `query search` for broad questions, `query explain` for specifics
-- Graph data default location: `./graph_data/`
+- Graph data default location: `./graphify-out/`
 - Run `graphify-rs build .` to rebuild after significant changes
 - Run `graphify-rs bench` to measure token savings
 
@@ -33,7 +33,7 @@ To use graphify-rs as an MCP server, add to your platform config:
   "mcpServers": {
     "graphify": {
       "command": "graphify-rs",
-      "args": ["serve", "-g", "./graph_data"]
+      "args": ["serve", "-g", "./graphify-out"]
     }
   }
 }
@@ -70,10 +70,10 @@ description: graphify knowledge graph context
 alwaysApply: true
 ---
 
-This project has a graphify knowledge graph at graph_data/.
+This project has a graphify knowledge graph at graphify-out/.
 
 - Before answering architecture or codebase questions, run `graphify-rs query search "<question>"` for graph context
-- If graph_data/wiki/index.md exists, navigate it instead of reading raw files
+- If graphify-out/wiki/index.md exists, navigate it instead of reading raw files
 - After modifying code files, run `graphify-rs build --update .` to keep the graph current
 "#;
 
@@ -81,13 +81,13 @@ This project has a graphify knowledge graph at graph_data/.
 pub const CLAUDE_HOOK_MATCHER: &str = "Glob|Grep";
 
 /// Claude PreToolUse hook command — injects graph reminder when graph.json exists.
-pub const CLAUDE_HOOK_COMMAND: &str = "[ -f graph_data/graph.json ] && echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"graphify: Knowledge graph exists. Run graphify-rs query search for architecture context before searching raw files.\"}}' || true";
+pub const CLAUDE_HOOK_COMMAND: &str = "[ -f graphify-out/graph.json ] && echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"additionalContext\":\"graphify: Knowledge graph exists. Run graphify-rs query search for architecture context before searching raw files.\"}}' || true";
 
 /// Codex PreToolUse hook command.
-pub const CODEX_HOOK_COMMAND: &str = "[ -f graph_data/graph.json ] && echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"},\"systemMessage\":\"graphify: Knowledge graph exists. Run graphify-rs query search for architecture context before searching raw files.\"}' || true";
+pub const CODEX_HOOK_COMMAND: &str = "[ -f graphify-out/graph.json ] && echo '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"allow\"},\"systemMessage\":\"graphify: Knowledge graph exists. Run graphify-rs query search for architecture context before searching raw files.\"}' || true";
 
 /// Gemini BeforeTool hook command.
-pub const GEMINI_HOOK_COMMAND: &str = "[ -f graph_data/graph.json ] && echo '{\"decision\":\"allow\",\"additionalContext\":\"graphify: Knowledge graph exists. Run graphify-rs query search for architecture context before searching raw files.\"}' || echo '{\"decision\":\"allow\"}'";
+pub const GEMINI_HOOK_COMMAND: &str = "[ -f graphify-out/graph.json ] && echo '{\"decision\":\"allow\",\"additionalContext\":\"graphify: Knowledge graph exists. Run graphify-rs query search for architecture context before searching raw files.\"}' || echo '{\"decision\":\"allow\"}'";
 
 /// OpenCode plugin JavaScript — hooks tool.execute.before to inject graph reminder.
 pub const OPENCODE_PLUGIN_JS: &str = r#"// graphify OpenCode plugin
@@ -101,7 +101,7 @@ export const GraphifyPlugin = async ({ directory }) => {
   return {
     "tool.execute.before": async (input, output) => {
       if (reminded) return;
-      if (!existsSync(join(directory, "graph_data", "graph.json"))) return;
+      if (!existsSync(join(directory, "graphify-out", "graph.json"))) return;
 
       if (input.tool === "bash") {
         output.args.command =

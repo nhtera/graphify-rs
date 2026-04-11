@@ -96,7 +96,7 @@ async fn test_spec_no_graph_error() {
 #[tokio::test]
 async fn test_spec_generates_index() {
     let dir = TempDir::new().unwrap();
-    let graph_dir = dir.path().join("graph_data");
+    let graph_dir = dir.path().join("graphify-out");
     fs::create_dir_all(&graph_dir).unwrap();
 
     let graph = build_test_graph();
@@ -129,7 +129,7 @@ async fn test_spec_generates_index() {
 #[tokio::test]
 async fn test_spec_index_contains_stats() {
     let dir = TempDir::new().unwrap();
-    let graph_dir = dir.path().join("graph_data");
+    let graph_dir = dir.path().join("graphify-out");
     fs::create_dir_all(&graph_dir).unwrap();
 
     let graph = build_test_graph();
@@ -164,7 +164,7 @@ async fn test_spec_index_contains_stats() {
 #[tokio::test]
 async fn test_spec_generates_community_files() {
     let dir = TempDir::new().unwrap();
-    let graph_dir = dir.path().join("graph_data");
+    let graph_dir = dir.path().join("graphify-out");
     fs::create_dir_all(&graph_dir).unwrap();
 
     let graph = build_test_graph();
@@ -203,7 +203,7 @@ async fn test_spec_generates_community_files() {
 #[tokio::test]
 async fn test_spec_community_has_key_concepts() {
     let dir = TempDir::new().unwrap();
-    let graph_dir = dir.path().join("graph_data");
+    let graph_dir = dir.path().join("graphify-out");
     fs::create_dir_all(&graph_dir).unwrap();
 
     let graph = build_test_graph();
@@ -238,7 +238,7 @@ async fn test_spec_community_has_key_concepts() {
 #[tokio::test]
 async fn test_spec_community_has_confidence_audit() {
     let dir = TempDir::new().unwrap();
-    let graph_dir = dir.path().join("graph_data");
+    let graph_dir = dir.path().join("graphify-out");
     fs::create_dir_all(&graph_dir).unwrap();
 
     let graph = build_test_graph();
@@ -267,7 +267,7 @@ async fn test_spec_community_has_confidence_audit() {
 #[tokio::test]
 async fn test_spec_generates_god_node_files() {
     let dir = TempDir::new().unwrap();
-    let graph_dir = dir.path().join("graph_data");
+    let graph_dir = dir.path().join("graphify-out");
     fs::create_dir_all(&graph_dir).unwrap();
 
     let graph = build_test_graph();
@@ -305,7 +305,7 @@ async fn test_spec_generates_god_node_files() {
 #[tokio::test]
 async fn test_spec_god_node_has_connections() {
     let dir = TempDir::new().unwrap();
-    let graph_dir = dir.path().join("graph_data");
+    let graph_dir = dir.path().join("graphify-out");
     fs::create_dir_all(&graph_dir).unwrap();
 
     let graph = build_test_graph();
@@ -348,7 +348,7 @@ async fn test_spec_god_node_has_connections() {
 #[tokio::test]
 async fn test_spec_custom_target_dir() {
     let dir = TempDir::new().unwrap();
-    let graph_dir = dir.path().join("graph_data");
+    let graph_dir = dir.path().join("graphify-out");
     fs::create_dir_all(&graph_dir).unwrap();
 
     let graph = build_test_graph();
@@ -375,7 +375,7 @@ async fn test_spec_custom_target_dir() {
 #[tokio::test]
 async fn test_spec_wikilinks_resolve() {
     let dir = TempDir::new().unwrap();
-    let graph_dir = dir.path().join("graph_data");
+    let graph_dir = dir.path().join("graphify-out");
     fs::create_dir_all(&graph_dir).unwrap();
 
     let graph = build_test_graph();
@@ -458,7 +458,7 @@ async fn test_spec_wikilinks_resolve() {
 #[tokio::test]
 async fn test_spec_sanitizes_filenames() {
     let dir = TempDir::new().unwrap();
-    let graph_dir = dir.path().join("graph_data");
+    let graph_dir = dir.path().join("graphify-out");
     fs::create_dir_all(&graph_dir).unwrap();
 
     let mut g = KnowledgeGraph::new();
@@ -508,7 +508,7 @@ async fn test_spec_sanitizes_filenames() {
 #[tokio::test]
 async fn test_spec_empty_graph() {
     let dir = TempDir::new().unwrap();
-    let graph_dir = dir.path().join("graph_data");
+    let graph_dir = dir.path().join("graphify-out");
     fs::create_dir_all(&graph_dir).unwrap();
 
     let graph = KnowledgeGraph::new();
@@ -539,7 +539,7 @@ async fn test_spec_empty_graph() {
 #[tokio::test]
 async fn test_spec_cross_community_relationships() {
     let dir = TempDir::new().unwrap();
-    let graph_dir = dir.path().join("graph_data");
+    let graph_dir = dir.path().join("graphify-out");
     fs::create_dir_all(&graph_dir).unwrap();
 
     let graph = build_test_graph();

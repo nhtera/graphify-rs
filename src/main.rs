@@ -3,12 +3,21 @@ use graphify_rs::cli::{Cli, Commands};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    // Initialize tracing
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
-        .init();
-
     let cli = Cli::parse();
+
+    // Initialize tracing — MCP serve command must write to stderr
+    // to avoid corrupting the JSON-RPC protocol on stdout.
+    let is_serve = matches!(cli.command, Commands::Serve(_));
+    if is_serve {
+        tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+            .with_writer(std::io::stderr)
+            .init();
+    } else {
+        tracing_subscriber::fmt()
+            .with_env_filter(tracing_subscriber::EnvFilter::from_default_env())
+            .init();
+    }
 
     // Warn if installed skills are from a different version.
     graphify_rs::commands::install::check_skill_versions();

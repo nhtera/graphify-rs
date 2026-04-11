@@ -29,7 +29,7 @@ pub struct BuildArgs {
     pub path: PathBuf,
 
     /// Output directory for graph data
-    #[arg(short, long, default_value = "./graph_data", env = "GRAPHIFY_OUTPUT")]
+    #[arg(short, long, default_value = "./graphify-out", env = "GRAPHIFY_OUTPUT")]
     pub output: PathBuf,
 
     /// Number of worker threads

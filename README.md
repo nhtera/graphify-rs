@@ -111,7 +111,7 @@ graphify-rs --help
 graphify-rs build [PATH] [OPTIONS]
 
 Options:
-  -o, --output <DIR>     Output directory [default: ./graph_data]
+  -o, --output <DIR>     Output directory [default: ./graphify-out]
   -j, --jobs <N>         Worker threads (auto-detect if omitted)
       --update           Incremental mode (changed files only)
       --mode <MODE>      Extraction mode: normal | deep [default: normal]
@@ -125,7 +125,7 @@ Options:
 graphify-rs add <SOURCE> [OPTIONS]
 
 Options:
-  -o, --output <DIR>     Output directory [default: ./graph_data]
+  -o, --output <DIR>     Output directory [default: ./graphify-out]
       --author <NAME>    Author attribution
       --contributor <NAME>  Who added this
 ```
@@ -143,12 +143,12 @@ Subcommands:
   explain   Show full details of a node and its connections
 
 Search Options:
-  -g, --graph-dir <DIR>  Graph data directory [default: ./graph_data]
+  -g, --graph-dir <DIR>  Graph data directory [default: ./graphify-out]
       --dfs              Use DFS traversal instead of BFS
       --budget <N>       Max token budget [default: 1500]
 
 Path/Explain Options:
-  -g, --graph-dir <DIR>  Graph data directory [default: ./graph_data]
+  -g, --graph-dir <DIR>  Graph data directory [default: ./graphify-out]
 ```
 
 ### Export Command
@@ -157,7 +157,7 @@ Path/Explain Options:
 graphify-rs export [OPTIONS]
 
 Options:
-  -g, --graph-dir <DIR>  Graph data directory [default: ./graph_data]
+  -g, --graph-dir <DIR>  Graph data directory [default: ./graphify-out]
   -f, --format <FMT>     json | html | obsidian | graphml | canvas | neo4j | svg [default: json]
   -o, --output <PATH>    Output path
       --neo4j-url <URL>  Neo4j bolt URL for direct push
@@ -226,7 +226,7 @@ src/
 Config file: `./graphify.toml` or `~/.config/graphify-rs/config.toml`
 
 ```toml
-output_dir = "./graph_data"
+output_dir = "./graphify-out"
 jobs = 4
 verbose = false
 log_level = "info"
@@ -280,7 +280,7 @@ data/**/*.csv
 
 Each line is a glob pattern. Empty lines and `#` comments are ignored. Patterns are matched against file paths relative to the corpus root.
 
-Additionally, these directories are always skipped: `.git`, `node_modules`, `target`, `__pycache__`, `.venv`, `venv`, `.tox`, `dist`, `build`, `graph_data`.
+Additionally, these directories are always skipped: `.git`, `node_modules`, `target`, `__pycache__`, `.venv`, `venv`, `.tox`, `dist`, `build`, `graphify-out`.
 
 ## Using graph.json with an LLM
 
@@ -291,16 +291,16 @@ The generated `graph.json` is designed to be fed directly to an LLM for Q&A:
 graphify-rs build ./my-project
 
 # 2. Generate the report
-graphify-rs report -g ./graph_data
+graphify-rs report -g ./graphify-out
 
 # 3. Ask questions
-graphify-rs query search "How does authentication work?" -g ./graph_data
+graphify-rs query search "How does authentication work?" -g ./graphify-out
 
 # 4. Find paths between concepts
-graphify-rs query path auth_middleware database -g ./graph_data
+graphify-rs query path auth_middleware database -g ./graphify-out
 
 # 5. Or give graph.json directly to your LLM assistant
-cat ./graph_data/graph.json | pbcopy
+cat ./graphify-out/graph.json | pbcopy
 # Paste into ChatGPT/Claude: "Here's my project's knowledge graph. How is error handling structured?"
 ```
 

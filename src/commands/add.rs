@@ -14,7 +14,7 @@ pub struct AddArgs {
     pub source: String,
 
     /// Output directory for graph data
-    #[arg(short, long, default_value = "./graph_data", env = "GRAPHIFY_OUTPUT")]
+    #[arg(short, long, default_value = "./graphify-out", env = "GRAPHIFY_OUTPUT")]
     pub output: PathBuf,
 
     /// Author attribution

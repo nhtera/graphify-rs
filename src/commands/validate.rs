@@ -12,8 +12,8 @@ use std::path::PathBuf;
 /// Arguments for the `validate` subcommand.
 #[derive(clap::Args, Debug)]
 pub struct ValidateArgs {
-    /// Path to graph_data directory
-    #[arg(default_value = "./graph_data")]
+    /// Path to graphify-out directory
+    #[arg(default_value = "./graphify-out")]
     pub path: PathBuf,
 
     /// Verbose output — show all validated items

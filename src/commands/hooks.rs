@@ -25,7 +25,7 @@ pub enum HooksAction {
 #[derive(clap::Args, Debug)]
 pub struct HooksInstallArgs {
     /// Graph output directory (passed to hook scripts)
-    #[arg(short, long, default_value = "./graph_data", env = "GRAPHIFY_OUTPUT")]
+    #[arg(short, long, default_value = "./graphify-out", env = "GRAPHIFY_OUTPUT")]
     pub output: PathBuf,
 }
 

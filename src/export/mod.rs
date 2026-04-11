@@ -1,7 +1,7 @@
 //! Multi-format graph export.
 //!
-//! Supports 7 formats: JSON, HTML, GraphML, Obsidian vault, Obsidian Canvas,
-//! SVG diagram, and Neo4j Cypher. Each format is in its own submodule.
+//! Supports 8 formats: JSON, HTML, GraphML, Obsidian vault, Obsidian Canvas,
+//! SVG diagram, Neo4j Cypher, and Wiki. Each format is in its own submodule.
 //!
 //! Use `ExportFormat::from_str_loose` for case-insensitive format parsing,
 //! and `export_graph` to dispatch to the appropriate writer.
@@ -15,6 +15,7 @@ pub mod canvas;
 pub mod neo4j;
 pub mod obsidian;
 pub mod svg;
+pub mod wiki;
 
 use crate::graph::KnowledgeGraph;
 use std::path::Path;
@@ -70,9 +71,8 @@ pub fn export_graph(
         ExportFormat::Svg => svg::export(graph, output),
         ExportFormat::Neo4j => neo4j::export(graph, output),
         ExportFormat::Wiki => {
-            // Wiki export delegates to Obsidian vault format
-            // (same as `spec` command — community + god-node articles).
-            obsidian::export(graph, output)
+            // Wikipedia-style wiki with [[wikilinks]], audit trail, and cohesion scores.
+            wiki::export(graph, output)
         }
     }
 }

@@ -159,7 +159,7 @@ impl LlmConfig {
 impl Default for GlobalConfig {
     fn default() -> Self {
         Self {
-            output_dir: PathBuf::from("./graph_data"),
+            output_dir: PathBuf::from("./graphify-out"),
             jobs: None,
             verbose: false,
             log_level: "info".to_string(),

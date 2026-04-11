@@ -10,7 +10,7 @@ use tempfile::TempDir;
 #[test]
 fn test_config_defaults() {
     let config = GlobalConfig::default();
-    assert_eq!(config.output_dir, PathBuf::from("./graph_data"));
+    assert_eq!(config.output_dir, PathBuf::from("./graphify-out"));
     assert!(config.jobs.is_none());
     assert!(!config.verbose);
     assert_eq!(config.log_level, "info");
@@ -131,5 +131,5 @@ fn test_config_invalid_toml_fallback() {
     assert!(result.is_err());
     // And that default() always works as fallback
     let fallback = GlobalConfig::default();
-    assert_eq!(fallback.output_dir, PathBuf::from("./graph_data"));
+    assert_eq!(fallback.output_dir, PathBuf::from("./graphify-out"));
 }

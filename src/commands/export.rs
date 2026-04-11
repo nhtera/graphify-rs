@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 #[derive(clap::Args, Debug)]
 pub struct ExportArgs {
     /// Graph data directory
-    #[arg(short, long, default_value = "./graph_data", env = "GRAPHIFY_OUTPUT")]
+    #[arg(short, long, default_value = "./graphify-out", env = "GRAPHIFY_OUTPUT")]
     pub graph_dir: PathBuf,
 
     /// Export format: json, html, obsidian, graphml, neo4j, svg

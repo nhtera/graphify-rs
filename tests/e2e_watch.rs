@@ -407,7 +407,7 @@ fn test_watch_custom_debounce_ms() {
 fn test_watch_ignores_output_dir() {
     let dir = tempfile::tempdir().unwrap();
     let root = setup_project(&dir);
-    let output = root.join("graph_data");
+    let output = root.join("graphify-out");
     std::fs::create_dir_all(&output).unwrap();
 
     let mut child = spawn_watcher(&root, &output, 100);

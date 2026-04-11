@@ -1,8 +1,9 @@
 //! AST parsing via tree-sitter for multi-language symbol extraction.
 //!
 //! Extracts functions, classes, imports, and relationships from source code.
-//! Supports 19 languages: Rust, Python, TypeScript/JS, Go, Java, C/C++,
-//! Ruby, C#, Scala, PHP, Swift, Lua, Zig, PowerShell, Elixir, Objective-C, Kotlin, Julia.
+//! Supports 19 languages (26 extensions): Rust, Python, TypeScript/JS, Go, Java,
+//! C/C++ (.c/.cpp/.cc/.cxx/.h/.hpp), Ruby, C#, Scala, PHP, Swift, Lua, Zig,
+//! PowerShell, Elixir, Objective-C, Kotlin (.kt/.kts), Julia.
 
 pub mod c_cpp;
 pub mod call_graph;
@@ -67,6 +68,9 @@ impl ParserRegistry {
             ("c", tree_sitter_c::LANGUAGE.into()),
             ("h", tree_sitter_c::LANGUAGE.into()),
             ("cpp", tree_sitter_cpp::LANGUAGE.into()),
+            ("cc", tree_sitter_cpp::LANGUAGE.into()),
+            ("cxx", tree_sitter_cpp::LANGUAGE.into()),
+            ("hpp", tree_sitter_cpp::LANGUAGE.into()),
             ("rb", tree_sitter_ruby::LANGUAGE.into()),
             ("cs", tree_sitter_c_sharp::LANGUAGE.into()),
             ("scala", tree_sitter_scala::LANGUAGE.into()),
@@ -108,7 +112,7 @@ impl ParserRegistry {
             "ts" | "tsx" | "js" | "jsx" => typescript::extract(root, source, file_id),
             "go" => go::extract(root, source, file_id),
             "java" => java::extract(root, source, file_id),
-            "c" | "h" | "cpp" => c_cpp::extract(root, source, file_id),
+            "c" | "h" | "cpp" | "cc" | "cxx" | "hpp" => c_cpp::extract(root, source, file_id),
             "rb" => ruby::extract(root, source, file_id),
             "cs" => csharp::extract(root, source, file_id),
             "scala" => scala::extract(root, source, file_id),
@@ -173,6 +177,10 @@ mod tests {
         assert!(reg.supports("java"));
         assert!(reg.supports("c"));
         assert!(reg.supports("cpp"));
+        // C++ aliases
+        assert!(reg.supports("cc"));
+        assert!(reg.supports("cxx"));
+        assert!(reg.supports("hpp"));
         // New 10 languages (12 extensions)
         assert!(reg.supports("rb"));
         assert!(reg.supports("cs"));

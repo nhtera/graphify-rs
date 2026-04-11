@@ -51,7 +51,7 @@ Files matching these patterns are automatically excluded from processing:
 
 These directories are always excluded from file discovery:
 
-`.git`, `node_modules`, `target`, `__pycache__`, `.venv`, `venv`, `.tox`, `dist`, `build`, `graph_data`, `graphify-out`
+`.git`, `node_modules`, `target`, `__pycache__`, `.venv`, `venv`, `.tox`, `dist`, `build`, `graphify-out`
 
 ## What graphify-rs Does NOT Do
 
