@@ -6,8 +6,13 @@
 //! - Physics controls (pause/resume/reset)
 //! - Edge styling by confidence, node sizing by degree
 //! - Mobile-responsive layout
+//! - vis-network.min.js inlined for fully offline use (no CDN dependency)
 
 use crate::export::html_data::GraphStats;
+
+/// vis-network v10.0.2 (Apache-2.0 / MIT dual-license) — inlined for offline HTML export.
+/// Source: https://unpkg.com/vis-network@10.0.2/standalone/umd/vis-network.min.js
+const VIS_NETWORK_JS: &str = include_str!("../../vendor/vis-network.min.js");
 
 /// Build the complete HTML document from pre-computed JSON data.
 pub fn build_html(
@@ -23,7 +28,7 @@ pub fn build_html(
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Knowledge Graph — graphify-rs</title>
-<script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+<script>{vis_js}</script>
 {css}
 </head>
 <body>
@@ -45,6 +50,7 @@ pub fn build_html(
 </script>
 </body>
 </html>"##,
+        vis_js = VIS_NETWORK_JS,
         css = css_block(),
         search_panel = search_panel_html(),
         info_panel = info_panel_html(),
