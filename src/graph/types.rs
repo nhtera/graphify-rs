@@ -13,6 +13,8 @@ pub enum NodeKind {
     Image,
     /// Docstrings, NOTE/HACK/TODO/FIXME/WHY/RATIONALE comments.
     Rationale,
+    /// Cross-community meta-node representing an emergent domain.
+    Domain,
 }
 
 /// Confidence level for edges — how certain is this relationship.

@@ -20,6 +20,7 @@ use tokio::sync::Semaphore;
 pub const DEFAULT_LLM_CONCURRENCY: usize = 3;
 
 /// Result of running LLM extraction on all non-code files.
+#[allow(dead_code)]
 pub(crate) struct LlmExtractionStats {
     pub nodes_added: usize,
     pub edges_added: usize,

@@ -5,6 +5,7 @@
 
 pub mod cohesion;
 pub mod common;
+pub mod domain_detection;
 pub mod leiden;
 pub mod louvain;
 

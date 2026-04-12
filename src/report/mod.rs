@@ -5,6 +5,7 @@
 pub mod ambiguous_edges;
 pub mod community_summary;
 pub mod corpus_check;
+pub mod domains;
 pub mod gaps;
 pub mod god_nodes;
 pub mod graph_diff;
@@ -66,6 +67,13 @@ pub fn generate_report_with_diff(
 
     write_god_nodes(&mut buf, &god_nodes)?;
     write_communities(&mut buf, &communities)?;
+
+    // Domain emergence — detect cross-community bridge nodes.
+    // Uses the same detection as build.rs but runs on the loaded graph (including domain meta-nodes).
+    // This is cheap (O(nodes * avg_degree)) and avoids threading domain state through the pipeline.
+    let detected_domains = crate::cluster::domain_detection::detect_domains(graph, 3);
+    domains::write_domains(&mut buf, &detected_domains)?;
+
     write_surprising(&mut buf, &surprising)?;
     write_ambiguous(&mut buf, &ambiguous)?;
     write_gaps(&mut buf, &gap_analysis)?;

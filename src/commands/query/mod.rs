@@ -7,9 +7,11 @@
 
 pub mod query_explain;
 pub mod query_format;
+pub mod query_inspect;
 pub mod query_path;
 pub mod query_search;
 pub mod query_traversal;
+pub mod query_why;
 
 use crate::graph::KnowledgeGraph;
 use query_explain::{explain_node, format_explanation};
@@ -17,6 +19,7 @@ use query_format::{format_results, save_query_memory};
 use query_path::find_shortest_path;
 use query_search::search_nodes;
 use query_traversal::{community_lookup, traverse, TraversalMode};
+use query_why::{explain_why, format_why};
 use std::path::PathBuf;
 
 /// Arguments for the `query` subcommand.
@@ -34,6 +37,10 @@ pub enum QueryMode {
     Path(PathArgs),
     /// Show full details of a node and its connections
     Explain(ExplainArgs),
+    /// Explain why two nodes are (or aren't) related
+    Why(WhyArgs),
+    /// Rich node inspection with stats and formatted output
+    Inspect(InspectArgs),
 }
 
 #[derive(clap::Args, Debug)]
@@ -89,11 +96,48 @@ pub struct ExplainArgs {
     pub verbose: bool,
 }
 
+#[derive(clap::Args, Debug)]
+pub struct WhyArgs {
+    /// First node (ID or label)
+    pub from: String,
+
+    /// Second node (ID or label)
+    pub to: String,
+
+    /// Graph data directory
+    #[arg(short, long, default_value = "./graphify-out", env = "GRAPHIFY_OUTPUT")]
+    pub graph_dir: PathBuf,
+
+    /// Verbose output
+    #[arg(short, long)]
+    pub verbose: bool,
+}
+
+#[derive(clap::Args, Debug)]
+pub struct InspectArgs {
+    /// Node to inspect (ID or label)
+    pub label: String,
+
+    /// Graph data directory
+    #[arg(short, long, default_value = "./graphify-out", env = "GRAPHIFY_OUTPUT")]
+    pub graph_dir: PathBuf,
+
+    /// Output format: tree (default), json, table
+    #[arg(short, long, default_value = "tree")]
+    pub format: String,
+
+    /// Verbose output
+    #[arg(short, long)]
+    pub verbose: bool,
+}
+
 pub async fn run(args: QueryArgs) -> anyhow::Result<()> {
     match args.mode {
         QueryMode::Search(search_args) => run_search(search_args).await,
         QueryMode::Path(path_args) => run_path(path_args).await,
         QueryMode::Explain(explain_args) => run_explain(explain_args).await,
+        QueryMode::Why(why_args) => run_why(why_args).await,
+        QueryMode::Inspect(inspect_args) => run_inspect(inspect_args).await,
     }
 }
 
@@ -216,6 +260,60 @@ async fn run_explain(args: ExplainArgs) -> anyhow::Result<()> {
     match explain_node(&graph, &args.label) {
         Some(explanation) => {
             println!("{}", format_explanation(&explanation));
+        }
+        None => {
+            println!("Node '{}' not found in the graph.", args.label);
+        }
+    }
+
+    Ok(())
+}
+
+async fn run_why(args: WhyArgs) -> anyhow::Result<()> {
+    let graph_json = args.graph_dir.join("graph.json");
+    if !graph_json.exists() {
+        anyhow::bail!(
+            "No graph found. Run `graphify-rs build` first. (looked in '{}')",
+            args.graph_dir.display()
+        );
+    }
+
+    let graph = KnowledgeGraph::load_from_json(&graph_json)?;
+
+    match explain_why(&graph, &args.from, &args.to) {
+        Some(result) => {
+            println!("{}", format_why(&result));
+        }
+        None => {
+            println!(
+                "Could not resolve one or both nodes: '{}', '{}'.",
+                args.from, args.to
+            );
+        }
+    }
+
+    Ok(())
+}
+
+async fn run_inspect(args: InspectArgs) -> anyhow::Result<()> {
+    let graph_json = args.graph_dir.join("graph.json");
+    if !graph_json.exists() {
+        anyhow::bail!(
+            "No graph found. Run `graphify-rs build` first. (looked in '{}')",
+            args.graph_dir.display()
+        );
+    }
+
+    let graph = KnowledgeGraph::load_from_json(&graph_json)?;
+
+    match query_inspect::inspect_node(&graph, &args.label) {
+        Some(result) => {
+            let output = match args.format.as_str() {
+                "json" => query_inspect::format_inspect_json(&result),
+                "table" => query_inspect::format_inspect_table(&result),
+                _ => query_inspect::format_inspect_tree(&result),
+            };
+            println!("{output}");
         }
         None => {
             println!("Node '{}' not found in the graph.", args.label);

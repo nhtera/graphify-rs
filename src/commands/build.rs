@@ -5,6 +5,7 @@ use crate::commands::build_discovery::discover_files;
 use crate::commands::build_discovery::check_corpus_health;
 use crate::commands::build_discovery::convert_office_files;
 use crate::commands::build_llm_extraction;
+use crate::commands::build_progress::BuildProgress;
 use crate::config::GlobalConfig;
 use crate::cost_tracker::CostTracker;
 use crate::graph::{EdgeKind, KnowledgeGraph, Node};
@@ -16,7 +17,6 @@ use crate::llm::ExtractionMode;
 use crate::parser::ParserRegistry;
 use crate::parser::call_graph::{self, UnresolvedImport};
 use anyhow::Context;
-use indicatif::{ProgressBar, ProgressStyle};
 use rayon::prelude::*;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -92,13 +92,15 @@ fn rel_path_key(path: &std::path::Path, root: &std::path::Path) -> String {
 }
 
 pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
-    let start = Instant::now();
     let config = GlobalConfig::load()?
         .with_output_dir(args.output.clone())
         .with_jobs(args.jobs)
         .with_verbose(args.verbose);
 
     tracing::info!("Building graph from: {}", args.path.display());
+
+    // Progress tracker for all build stages.
+    let mut progress = BuildProgress::new();
 
     // Cluster-only mode: skip extraction, reload graph, re-cluster + report.
     if args.cluster_only {
@@ -146,7 +148,11 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     }
 
     // Step 1: Discover files
+    let discovery_start = Instant::now();
+    let discovery_spinner = progress.stage_spinner("Discovering");
     let mut files = discover_files(&args.path, args.follow_symlinks)?;
+    discovery_spinner.finish_with_message(format!("{} files found", files.len()));
+    progress.record_stage("Discovery", discovery_start.elapsed(), files.len() as u64, "files");
     tracing::info!("Discovered {} supported files", files.len());
 
     if files.is_empty() {
@@ -264,6 +270,7 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     }
 
     // Step 2: Hash files (parallel) and load incremental cache
+    let hash_start = Instant::now();
     let cache_path = config.output_dir.join(".graphify_cache.json");
     let mut cache = if args.update {
         IncrementalCache::load(&cache_path)?
@@ -271,12 +278,7 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         IncrementalCache::new()
     };
 
-    let pb = ProgressBar::new(files.len() as u64);
-    pb.set_style(
-        ProgressStyle::default_bar()
-            .template("[{elapsed_precise}] {bar:40} {pos}/{len} {msg}")
-            .expect("valid template"),
-    );
+    let pb = progress.stage_bar("Hashing", files.len() as u64);
 
     let file_entries: Vec<FileEntry> = files
         .par_iter()
@@ -292,6 +294,7 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         .collect();
 
     pb.finish_with_message("done");
+    progress.record_stage("Hashing", hash_start.elapsed(), file_entries.len() as u64, "files");
 
     // Step 2b: Incremental filtering — skip unchanged files
     let mut skipped = 0usize;
@@ -392,7 +395,12 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     }
 
     // Step 4a: AST parsing — extract symbols and relationships
+    let ast_start = Instant::now();
+    let ast_spinner = progress.stage_spinner("AST Parsing");
+    let code_count = entries_to_process.iter().filter(|e| e.kind == crate::graph::NodeKind::Code).count();
     let (symbols_added, edges_added, unresolved_imports) = run_ast_parsing(&mut graph, &entries_to_process, &args.path);
+    ast_spinner.finish_with_message(format!("{} symbols, {} edges", symbols_added, edges_added));
+    progress.record_stage("AST Parsing", ast_start.elapsed(), code_count as u64, "code files");
     tracing::info!("AST parsing: {symbols_added} symbols, {edges_added} edges, {} unresolved imports", unresolved_imports.len());
 
     // Step 4a.2: Rationale comment extraction (all languages)
@@ -450,7 +458,11 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     }
 
     // Step 5: Clustering — community detection
+    let cluster_start = Instant::now();
+    let cluster_spinner = progress.stage_spinner("Clustering");
     let (community_count, modularity) = cluster::cluster_graph(&mut graph);
+    cluster_spinner.finish_with_message(format!("{} communities (Q={:.3})", community_count, modularity));
+    progress.record_stage("Clustering", cluster_start.elapsed(), community_count as u64, "communities");
     tracing::info!("Clustering: {community_count} communities (modularity: {modularity:.3})");
 
     // Step 5b: LLM community labeling (optional — needs API key + --no-labels not set)
@@ -465,6 +477,59 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
                 Err(e) => {
                     tracing::warn!("Community labeling failed, using defaults: {e}");
                 }
+            }
+        }
+    }
+
+    // Step 5c: Domain emergence detection — cross-community bridge nodes.
+    let domains = cluster::domain_detection::detect_domains(&graph, 3);
+    if !domains.is_empty() {
+        tracing::info!("{} domains detected", domains.len());
+        for domain in &domains {
+            let domain_id = format!(
+                "domain_{}",
+                domain.name.to_lowercase().replace(' ', "_")
+            );
+            let mut metadata = std::collections::HashMap::new();
+            metadata.insert(
+                "communities".to_string(),
+                domain
+                    .communities
+                    .iter()
+                    .map(|c| c.to_string())
+                    .collect::<Vec<_>>()
+                    .join(","),
+            );
+            metadata.insert("strength".to_string(), format!("{:.2}", domain.strength));
+            metadata.insert(
+                "bridge_nodes".to_string(),
+                domain.bridging_nodes.len().to_string(),
+            );
+
+            graph.add_node(Node {
+                id: domain_id.clone(),
+                label: domain.name.clone(),
+                kind: crate::graph::NodeKind::Domain,
+                source_file: None,
+                source_location: None,
+                community: None,
+                metadata,
+            });
+
+            // Link domain to its bridge nodes.
+            for node_id in &domain.bridging_nodes {
+                graph.add_edge(
+                    &domain_id,
+                    node_id,
+                    crate::graph::Edge {
+                        kind: EdgeKind::ConceptuallyRelatedTo,
+                        confidence: crate::graph::Confidence::Inferred,
+                        confidence_score: 0.6,
+                        weight: 0.6,
+                        source_file: None,
+                        source_location: None,
+                    },
+                );
             }
         }
     }
@@ -558,23 +623,35 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         println!("  HTML: {}", html_path.display());
     }
 
-    // Summary
-    print_summary(
-        &start,
-        &graph,
-        files.len(),
-        file_entries.len(),
-        args.update,
-        skipped,
-        entries_to_process.len(),
-        deleted_count,
-        symbols_added,
-        edges_added,
-        &llm_stats,
+    // Summary table
+    let (tokens_in, tokens_out) = llm_stats
+        .as_ref()
+        .map(|s| (s.token_tracker.total_input(), s.token_tracker.total_output()))
+        .unwrap_or((0, 0));
+    progress.print_summary(
+        graph.node_count(),
+        graph.edge_count(),
         community_count,
         modularity,
-        &config.output_dir,
+        tokens_in,
+        tokens_out,
     );
+
+    // Machine-readable status lines (used by tests and scripts).
+    println!(
+        "Built graph: {} nodes, {} edges",
+        graph.node_count(),
+        graph.edge_count()
+    );
+    if args.update {
+        println!(
+            "Incremental: {} unchanged, {} processed, {} deleted",
+            skipped,
+            entries_to_process.len(),
+            deleted_count
+        );
+    }
+    println!("Output: {}", config.output_dir.display());
 
     Ok(())
 }
@@ -759,7 +836,6 @@ fn generate_manifest(
 }
 
 /// Generate `.graphify_detect.json` — detection metadata matching Python's detect() output.
-/// Contains file counts by type, total word count, and per-type file lists.
 fn generate_detect_json(
     entries: &[FileEntry],
     root: &std::path::Path,
@@ -784,6 +860,7 @@ fn generate_detect_json(
             crate::graph::NodeKind::Paper => "paper",
             crate::graph::NodeKind::Image => "image",
             crate::graph::NodeKind::Rationale => "document",
+            crate::graph::NodeKind::Domain => "document",
         };
 
         files_by_kind.entry(kind_key).or_default().push(rel);
@@ -817,53 +894,4 @@ fn generate_detect_json(
     let json = serde_json::to_string_pretty(&detect)?;
     std::fs::write(output, json).context("Failed to write .graphify_detect.json")?;
     Ok(())
-}
-
-/// Print build summary to stdout.
-#[allow(clippy::too_many_arguments)]
-fn print_summary(
-    start: &Instant,
-    graph: &KnowledgeGraph,
-    discovered: usize,
-    hashed: usize,
-    is_update: bool,
-    skipped: usize,
-    processed: usize,
-    deleted: usize,
-    symbols: usize,
-    edges: usize,
-    llm_stats: &Option<build_llm_extraction::LlmExtractionStats>,
-    communities: usize,
-    modularity: f64,
-    output_dir: &std::path::Path,
-) {
-    let elapsed = start.elapsed();
-    println!(
-        "\n\u{2713} Built graph: {} nodes, {} edges in {:.2}s",
-        graph.node_count(),
-        graph.edge_count(),
-        elapsed.as_secs_f64()
-    );
-    println!("  Files: {discovered} discovered, {hashed} hashed");
-    if is_update {
-        println!("  Incremental: {skipped} unchanged, {processed} processed, {deleted} deleted");
-    }
-    println!("  AST: {symbols} symbols, {edges} edges");
-    if let Some(stats) = llm_stats {
-        if stats.nodes_added > 0 || stats.edges_added > 0 {
-            println!(
-                "  LLM: {} nodes, {} edges",
-                stats.nodes_added, stats.edges_added
-            );
-            println!("  {}", stats.token_tracker.summary());
-        }
-        if stats.cache_hits > 0 || stats.cache_misses > 0 {
-            println!(
-                "  Cache: {} hits, {} misses",
-                stats.cache_hits, stats.cache_misses
-            );
-        }
-    }
-    println!("  Communities: {communities} (Q={modularity:.3})");
-    println!("  Output: {}", output_dir.display());
 }
