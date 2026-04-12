@@ -10,19 +10,18 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use walkdir::WalkDir;
 
-/// Compiled regex patterns for sensitive file detection (case-insensitive).
-static SENSITIVE_PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
+/// Structural patterns for sensitive file detection — safe to match against full paths.
+/// These patterns target file extensions and specific filenames, not generic keywords.
+static SENSITIVE_PATH_PATTERNS: LazyLock<Vec<Regex>> = LazyLock::new(|| {
     [
         // Pattern 1: .env files
-        r"(?i)^\.env(rc|\..+)?$",
+        r"(?i)(^|[\\/])\.env(rc|\..+)?$",
         // Pattern 2: Key/cert extensions
         r"(?i)\.(pem|key|p12|pfx|cert|crt|der|p8|jks)$",
-        // Pattern 3: Credential keywords
-        r"(?i)(credential|secret|passwd|password|token|private_key)",
         // Pattern 4: SSH keys
-        r"^id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$",
+        r"(^|[\\/])id_(rsa|dsa|ecdsa|ed25519)(\.pub)?$",
         // Pattern 5: Auth dotfiles
-        r"^\.?(netrc|pgpass|htpasswd)$",
+        r"(^|[\\/])\.?(netrc|pgpass|htpasswd)$",
         // Pattern 6: Cloud credentials
         r"(?i)(aws_credentials|gcloud_credentials|service[\._]account)",
     ]
@@ -230,10 +229,60 @@ pub fn classify_file(path: &Path) -> Option<NodeKind> {
 }
 
 /// Check if a file is sensitive and should be skipped.
-/// Uses 6 compiled regex patterns matching Python's sensitive filtering.
+/// Structural patterns (extensions, specific filenames) are matched against both
+/// filename and full path. Keyword patterns use stem-level matching with compound
+/// identifier exclusion to avoid false positives on code files.
 fn is_sensitive(path: &Path) -> bool {
     let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-    SENSITIVE_PATTERNS.iter().any(|pat| pat.is_match(name))
+    let full = path.to_string_lossy();
+    // Structural patterns: safe to match against full path.
+    if SENSITIVE_PATH_PATTERNS
+        .iter()
+        .any(|pat| pat.is_match(name) || pat.is_match(&full))
+    {
+        return true;
+    }
+    // Keyword matching: check if any credential keyword appears as a
+    // standalone segment in the filename stem (stripped of extension).
+    // Split the stem on common delimiters and check each segment.
+    // "my-secret-config" → segments: ["my", "secret", "config"] → "secret" matches → SENSITIVE
+    // "token_tracker"    → segments: ["token", "tracker"]       → "token" matches → SENSITIVE?
+    //
+    // To distinguish credential files from code files:
+    // - Credential files: the keyword IS the purpose (secret.json, api_token, my-password.txt)
+    // - Code files: the keyword describes what the code HANDLES (token_tracker.rs, password_validator.rs)
+    //
+    // Heuristic: if the file has a code extension (.rs, .py, .js, .ts, .go, .java, etc.),
+    // skip keyword matching entirely — code files are never credential files.
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    let is_code_ext = matches!(
+        ext,
+        "rs" | "py" | "js" | "ts" | "jsx" | "tsx" | "go" | "java" | "c" | "cpp" | "cc"
+            | "h" | "hpp" | "rb" | "cs" | "kt" | "scala" | "php" | "swift" | "lua"
+            | "zig" | "ex" | "exs" | "sh" | "bash" | "ps1" | "vue" | "svelte"
+            | "m" | "mm" | "jl" | "tf" | "hcl" | "dart" | "md" | "rst" | "adoc"
+    );
+    if is_code_ext {
+        return false;
+    }
+    // For non-code files, check if any stem segment matches a credential keyword,
+    // or if the full stem contains "private_key" (compound keyword).
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    let lower_stem = stem.to_lowercase();
+    if lower_stem.contains("private_key") {
+        return true;
+    }
+    stem.split(|c: char| c == '-' || c == '_' || c == '.')
+        .any(|segment| {
+            matches!(
+                segment.to_lowercase().as_str(),
+                "credential" | "credentials"
+                    | "secret" | "secrets"
+                    | "passwd"
+                    | "password" | "passwords"
+                    | "token" | "tokens"
+            )
+        })
 }
 
 /// Count academic paper signals in the first 3000 characters of content.
@@ -396,6 +445,35 @@ mod tests {
         assert!(!is_sensitive(Path::new("README.md")));
         assert!(!is_sensitive(Path::new("config.toml")));
         assert!(!is_sensitive(Path::new("Cargo.lock")));
+    }
+
+    #[test]
+    fn test_sensitive_full_path() {
+        // Full-path scanning catches sensitive files in nested directories
+        // via structural patterns (env files, key extensions, cloud credentials).
+        assert!(is_sensitive(Path::new("config/.env.production")));
+        assert!(is_sensitive(Path::new("infra/aws_credentials")));
+        assert!(is_sensitive(Path::new("certs/server.pem")));
+        assert!(is_sensitive(Path::new("deep/nested/path/.envrc")));
+        assert!(is_sensitive(Path::new("keys/id_rsa")));
+    }
+
+    #[test]
+    fn test_sensitive_no_false_positives_on_code_files() {
+        // Code files are never flagged by keyword patterns, even if their names
+        // contain credential keywords — they handle credentials, not store them.
+        assert!(!is_sensitive(Path::new("src/llm/token_tracker.rs")));
+        assert!(!is_sensitive(Path::new("src/utils/tokenizer.rs")));
+        assert!(!is_sensitive(Path::new("src/report/token_cost.rs")));
+        assert!(!is_sensitive(Path::new("src/auth/password_validator.rs")));
+        assert!(!is_sensitive(Path::new("docs/authentication-tokens.md")));
+        assert!(!is_sensitive(Path::new("tokens/refresh.rs")));
+        assert!(!is_sensitive(Path::new("src/secret_manager.py")));
+        // Non-code files with credential keywords ARE flagged.
+        assert!(is_sensitive(Path::new("my-secret-config.toml")));
+        assert!(is_sensitive(Path::new("private_key.json")));
+        assert!(is_sensitive(Path::new("api-token.yaml")));
+        assert!(is_sensitive(Path::new("password.txt")));
     }
 
     #[test]

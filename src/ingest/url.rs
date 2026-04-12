@@ -196,17 +196,62 @@ fn validate_dns(url: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Check if an IP address is in a private range.
+/// Check if an IP address is in a private, reserved, or otherwise non-global range.
+/// Covers RFC 1918 (private), RFC 5737 (documentation), RFC 6598 (shared/CGN),
+/// RFC 6890 (special-purpose), and link-local ranges — matching Python's
+/// `ipaddress.is_private | is_reserved | is_loopback | is_link_local` coverage.
 fn is_private_ip(ip: &std::net::IpAddr) -> bool {
     match ip {
         std::net::IpAddr::V4(v4) => {
-            v4.is_private()
-                || v4.is_loopback()
-                || v4.is_link_local()
-                || v4.octets() == [169, 254, 169, 254] // Cloud metadata
+            v4.is_private()                              // 10.0/8, 172.16/12, 192.168/16
+                || v4.is_loopback()                      // 127.0/8
+                || v4.is_link_local()                    // 169.254/16
+                || v4.is_broadcast()                     // 255.255.255.255
+                || v4.is_unspecified()                   // 0.0.0.0
+                || v4.octets()[0] == 0                   // 0.0.0.0/8 "this network"
+                || v4.octets() == [169, 254, 169, 254]   // Cloud metadata IP
+                || {
+                    let o = v4.octets();
+                    // 100.64.0.0/10 — RFC 6598 shared address space (CGN)
+                    (o[0] == 100 && (64..=127).contains(&o[1]))
+                    // 192.0.0.0/24 — RFC 6890 IETF protocol assignments
+                    || (o[0] == 192 && o[1] == 0 && o[2] == 0)
+                    // 192.0.2.0/24 — RFC 5737 documentation (TEST-NET-1)
+                    || (o[0] == 192 && o[1] == 0 && o[2] == 2)
+                    // 198.51.100.0/24 — RFC 5737 documentation (TEST-NET-2)
+                    || (o[0] == 198 && o[1] == 51 && o[2] == 100)
+                    // 203.0.113.0/24 — RFC 5737 documentation (TEST-NET-3)
+                    || (o[0] == 203 && o[1] == 0 && o[2] == 113)
+                    // 198.18.0.0/15 — RFC 2544 benchmarking
+                    || (o[0] == 198 && (18..=19).contains(&o[1]))
+                    // 224.0.0.0/4 — multicast (RFC 5771)
+                    || (224..=239).contains(&o[0])
+                    // 240.0.0.0/4 — reserved for future use
+                    || o[0] >= 240
+                }
         }
         std::net::IpAddr::V6(v6) => {
-            v6.is_loopback() || v6.is_unspecified()
+            v6.is_loopback()                             // ::1
+                || v6.is_unspecified()                   // ::
+                || {
+                    let seg = v6.segments();
+                    // fc00::/7 — unique local address (ULA, RFC 4193)
+                    (seg[0] & 0xfe00) == 0xfc00
+                    // fe80::/10 — link-local
+                    || (seg[0] & 0xffc0) == 0xfe80
+                    // 2001:db8::/32 — documentation range (RFC 3849)
+                    || (seg[0] == 0x2001 && seg[1] == 0x0db8)
+                    // ::ffff:0:0/96 — IPv4-mapped addresses: extract inner IPv4 and check
+                    || (seg[0] == 0 && seg[1] == 0 && seg[2] == 0
+                        && seg[3] == 0 && seg[4] == 0 && seg[5] == 0xffff
+                        && {
+                            let inner = std::net::Ipv4Addr::new(
+                                (seg[6] >> 8) as u8, seg[6] as u8,
+                                (seg[7] >> 8) as u8, seg[7] as u8,
+                            );
+                            is_private_ip(&std::net::IpAddr::V4(inner))
+                        })
+                }
         }
     }
 }
@@ -266,5 +311,124 @@ mod tests {
     fn test_is_private_ip_loopback() {
         let ip: std::net::IpAddr = "127.0.0.1".parse().unwrap();
         assert!(is_private_ip(&ip));
+    }
+
+    #[test]
+    fn test_is_private_ip_rfc6598_cgn() {
+        // 100.64.0.0/10 — shared address space (Carrier-Grade NAT)
+        let ip: std::net::IpAddr = "100.64.0.1".parse().unwrap();
+        assert!(is_private_ip(&ip));
+        let ip: std::net::IpAddr = "100.127.255.254".parse().unwrap();
+        assert!(is_private_ip(&ip));
+        // Just outside the range
+        let ip: std::net::IpAddr = "100.128.0.1".parse().unwrap();
+        assert!(!is_private_ip(&ip));
+    }
+
+    #[test]
+    fn test_is_private_ip_rfc5737_documentation() {
+        // TEST-NET-1: 192.0.2.0/24
+        let ip: std::net::IpAddr = "192.0.2.1".parse().unwrap();
+        assert!(is_private_ip(&ip));
+        // TEST-NET-2: 198.51.100.0/24
+        let ip: std::net::IpAddr = "198.51.100.1".parse().unwrap();
+        assert!(is_private_ip(&ip));
+        // TEST-NET-3: 203.0.113.0/24
+        let ip: std::net::IpAddr = "203.0.113.1".parse().unwrap();
+        assert!(is_private_ip(&ip));
+    }
+
+    #[test]
+    fn test_is_private_ip_rfc2544_benchmarking() {
+        // 198.18.0.0/15
+        let ip: std::net::IpAddr = "198.18.0.1".parse().unwrap();
+        assert!(is_private_ip(&ip));
+        let ip: std::net::IpAddr = "198.19.255.254".parse().unwrap();
+        assert!(is_private_ip(&ip));
+    }
+
+    #[test]
+    fn test_is_private_ip_reserved_future() {
+        // 240.0.0.0/4
+        let ip: std::net::IpAddr = "240.0.0.1".parse().unwrap();
+        assert!(is_private_ip(&ip));
+    }
+
+    #[test]
+    fn test_is_private_ip_v6_ula() {
+        // fc00::/7 — unique local address
+        let ip: std::net::IpAddr = "fd00::1".parse().unwrap();
+        assert!(is_private_ip(&ip));
+    }
+
+    #[test]
+    fn test_is_private_ip_v6_link_local() {
+        // fe80::/10
+        let ip: std::net::IpAddr = "fe80::1".parse().unwrap();
+        assert!(is_private_ip(&ip));
+    }
+
+    #[test]
+    fn test_is_private_ip_v6_documentation() {
+        // 2001:db8::/32
+        let ip: std::net::IpAddr = "2001:db8::1".parse().unwrap();
+        assert!(is_private_ip(&ip));
+    }
+
+    #[test]
+    fn test_is_private_ip_public_v6() {
+        // Regular public IPv6 should not be flagged
+        let ip: std::net::IpAddr = "2607:f8b0:4004:800::200e".parse().unwrap();
+        assert!(!is_private_ip(&ip));
+    }
+
+    #[test]
+    fn test_is_private_ip_multicast() {
+        // 224.0.0.0/4 — multicast range (224-239)
+        let ip: std::net::IpAddr = "224.0.0.1".parse().unwrap();
+        assert!(is_private_ip(&ip));
+        let ip: std::net::IpAddr = "239.255.255.255".parse().unwrap();
+        assert!(is_private_ip(&ip));
+    }
+
+    #[test]
+    fn test_is_private_ip_boundary_negative() {
+        // Just outside each range — should NOT be blocked
+        let ip: std::net::IpAddr = "100.63.255.255".parse().unwrap();
+        assert!(!is_private_ip(&ip), "100.63.x should be public (below CGN range)");
+        let ip: std::net::IpAddr = "198.17.255.255".parse().unwrap();
+        assert!(!is_private_ip(&ip), "198.17.x should be public (below benchmarking range)");
+        let ip: std::net::IpAddr = "198.20.0.1".parse().unwrap();
+        assert!(!is_private_ip(&ip), "198.20.x should be public (above benchmarking range)");
+        let ip: std::net::IpAddr = "223.255.255.255".parse().unwrap();
+        assert!(!is_private_ip(&ip), "223.x should be public (below multicast range)");
+    }
+
+    #[test]
+    fn test_is_private_ip_v6_ipv4_mapped_private() {
+        // ::ffff:127.0.0.1 — IPv4-mapped loopback, should be blocked
+        let ip: std::net::IpAddr = "::ffff:127.0.0.1".parse().unwrap();
+        assert!(is_private_ip(&ip), "IPv4-mapped loopback should be blocked");
+        // ::ffff:10.0.0.1 — IPv4-mapped private
+        let ip: std::net::IpAddr = "::ffff:10.0.0.1".parse().unwrap();
+        assert!(is_private_ip(&ip), "IPv4-mapped private should be blocked");
+    }
+
+    #[test]
+    fn test_is_private_ip_v6_ipv4_mapped_public() {
+        // ::ffff:8.8.8.8 — IPv4-mapped public, should NOT be blocked
+        let ip: std::net::IpAddr = "::ffff:8.8.8.8".parse().unwrap();
+        assert!(!is_private_ip(&ip), "IPv4-mapped public IP should be allowed");
+        // ::ffff:93.184.216.34 — IPv4-mapped example.com
+        let ip: std::net::IpAddr = "::ffff:93.184.216.34".parse().unwrap();
+        assert!(!is_private_ip(&ip), "IPv4-mapped example.com should be allowed");
+    }
+
+    #[test]
+    fn test_is_private_ip_broadcast_and_this_network() {
+        let ip: std::net::IpAddr = "255.255.255.255".parse().unwrap();
+        assert!(is_private_ip(&ip), "broadcast should be blocked");
+        let ip: std::net::IpAddr = "0.1.0.0".parse().unwrap();
+        assert!(is_private_ip(&ip), "0.0.0.0/8 'this network' should be blocked");
     }
 }
