@@ -131,10 +131,12 @@ graph LR
 - **Type:** `petgraph::StableGraph<Node, Edge, Directed>`
 - **Nodes:** Code, Document, Paper, Image (+ community ID from clustering)
 - **Edges:** 18 edge types (Structural + Semantic)
+- **Community Labels:** `HashMap<u32, String>` — LLM-generated labels per community
 - **Operations:**
   - Add/remove nodes and edges
   - Node/edge property access
   - Community assignment
+  - Community label management
   - Serialization to JSON
 
 ### Node
@@ -210,11 +212,17 @@ User Input: graphify-rs build [PATH] [OPTIONS]
                                         ├─ Split oversized communities
                                         └─ Output: Clustered KnowledgeGraph
                                              │
-                                             └─→ Step 6: SAVE & VISUALIZE
-                                                ├─ Serialize to graph.json
-                                                ├─ Generate graph.html (interactive)
-                                                ├─ Log statistics + confidence breakdown
-                                                └─ Output: graph_data/ directory
+                                             └─→ Step 6: COMMUNITY LABELING
+                                                ├─ Generate labels for each community (LLM)
+                                                ├─ Store in graph.community_labels
+                                                └─ Output: Labeled KnowledgeGraph
+                                                     │
+                                                     └─→ Step 7: SAVE & VISUALIZE
+                                                        ├─ Serialize to graph.json
+                                                        ├─ Generate graph.html (interactive)
+                                                        ├─ Log statistics + confidence breakdown
+                                                        ├─ Log cache metrics (cache_hits, cache_misses)
+                                                        └─ Output: graph_data/ directory
 ```
 
 ### Build Command Sequence (Mermaid)
@@ -294,6 +302,13 @@ INPUT: KnowledgeGraph with parser edges + non-code files
    ├─ Metadata tracks extraction mode + confidence breakdown
    └─ Output: Enriched KnowledgeGraph
 
+6B. COMMUNITY LABELING
+   ├─ Extract top K nodes per community (by degree)
+   ├─ Prompt LLM to generate concise community label
+   ├─ Store labels in graph.community_labels (HashMap<u32, String>)
+   ├─ Used in reports, exports, and interactive visualizations
+   └─ Gracefully skipped if API key missing or LLM fails
+
 ERROR HANDLING:
 ├─ Missing API key → Skip LLM, continue with parser edges
 ├─ 429/5xx → Retry with backoff, continue on failure
@@ -308,6 +323,9 @@ ERROR HANDLING:
 pub trait LlmClient {
     async fn extract(&self, content: &str) -> Result<ExtractionResult>
     /// Extract semantic relationships from content
+    
+    async fn label_community(&self, nodes: &[(String, String)]) -> Result<String>
+    /// Generate concise label for a community from top N nodes
 }
 
 pub struct AnthropicClient;
@@ -332,6 +350,25 @@ pub struct Hyperedge {
     pub nodes: Vec<String>,   // participating node IDs
     pub label: String,        // relationship label
 }
+```
+
+### Community Labeling (`src/llm/labeling.rs`)
+
+```rust
+pub async fn label_communities(
+    graph: &KnowledgeGraph,
+    client: &dyn LlmClient,
+) -> Result<HashMap<u32, String>>
+/// Generate LLM-based labels for each community
+/// Extracts top-3 nodes (by degree) per community, prompts LLM for label
+/// Returns map: community_id → label
+
+pub async fn label_community(
+    graph: &KnowledgeGraph,
+    community_id: u32,
+    client: &dyn LlmClient,
+) -> Result<String>
+/// Label a single community
 ```
 
 ### Configuration (`src/config.rs`)

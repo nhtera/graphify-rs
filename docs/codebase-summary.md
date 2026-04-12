@@ -288,6 +288,7 @@ Semantic extraction via Claude/OpenAI:
 - **extraction.rs** — JSON response parsing, validation
 - **token_tracker.rs** — Thread-safe token budget tracking
 - **openai.rs** — OpenAI API implementation (alternative to Anthropic)
+- **labeling.rs** — Community label generation via LLM
 
 Features:
 - Async HTTP calls with 30s timeout
@@ -295,6 +296,7 @@ Features:
 - Input truncation at 100K chars for performance
 - Token budget tracking per file + aggregate
 - Graceful degradation when API key missing
+- Community labeling for improved reporting + visualization
 
 ### Report Module (`src/report/`) ✅
 
