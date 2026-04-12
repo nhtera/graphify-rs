@@ -31,6 +31,10 @@ pub struct KnowledgeGraph {
     /// Entity map from semantic merge: old_id → canonical_id.
     /// Populated by `semantic_merge_dedup()`, exported in JSON output.
     entity_map: HashMap<String, String>,
+    /// LLM-generated descriptive community labels (community_id → label).
+    /// Populated by `llm::labeling::label_communities()`. Falls back to
+    /// deterministic labels when empty.
+    pub community_labels: HashMap<u32, String>,
 }
 
 impl KnowledgeGraph {
@@ -42,6 +46,7 @@ impl KnowledgeGraph {
             hyperedges: Vec::new(),
             directed_mode: true,
             entity_map: HashMap::new(),
+            community_labels: HashMap::new(),
         }
     }
 
@@ -53,6 +58,7 @@ impl KnowledgeGraph {
             hyperedges: Vec::new(),
             directed_mode: directed,
             entity_map: HashMap::new(),
+            community_labels: HashMap::new(),
         }
     }
 
@@ -227,6 +233,8 @@ impl KnowledgeGraph {
             hyperedges: &'a Vec<crate::llm::Hyperedge>,
             #[serde(skip_serializing_if = "HashMap::is_empty")]
             entity_map: &'a HashMap<String, String>,
+            #[serde(skip_serializing_if = "HashMap::is_empty")]
+            community_labels: &'a HashMap<u32, String>,
         }
 
         #[derive(serde::Serialize)]
@@ -259,6 +267,7 @@ impl KnowledgeGraph {
             edges,
             hyperedges: &self.hyperedges,
             entity_map: &self.entity_map,
+            community_labels: &self.community_labels,
         };
 
         let file = std::fs::File::create(path)?;
@@ -281,6 +290,8 @@ impl KnowledgeGraph {
             hyperedges: Vec<crate::llm::Hyperedge>,
             #[serde(default)]
             entity_map: HashMap<String, String>,
+            #[serde(default)]
+            community_labels: HashMap<u32, String>,
         }
 
         /// Default: directed = true (backward compat for files without the field).
@@ -316,6 +327,9 @@ impl KnowledgeGraph {
 
         // Reconstruct entity map
         kg.entity_map = data.entity_map;
+
+        // Reconstruct community labels
+        kg.community_labels = data.community_labels;
 
         Ok(kg)
     }

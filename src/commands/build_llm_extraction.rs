@@ -24,6 +24,8 @@ pub(crate) struct LlmExtractionStats {
     pub nodes_added: usize,
     pub edges_added: usize,
     pub token_tracker: Arc<TokenTracker>,
+    pub cache_hits: usize,
+    pub cache_misses: usize,
 }
 
 /// Outcome of a single file's extraction (returned from spawned task).
@@ -48,6 +50,8 @@ pub(crate) async fn run_llm_extraction(
     let token_tracker = Arc::new(TokenTracker::new());
     let mut nodes_added = 0usize;
     let mut edges_added = 0usize;
+    let mut cache_hits = 0usize;
+    let mut cache_misses = 0usize;
     let semantic_cache = SemanticCache::new(output_dir);
 
     let non_code: Vec<&&FileEntry> = entries
@@ -60,6 +64,8 @@ pub(crate) async fn run_llm_extraction(
             nodes_added,
             edges_added,
             token_tracker,
+            cache_hits,
+            cache_misses,
         };
     }
 
@@ -92,6 +98,7 @@ pub(crate) async fn run_llm_extraction(
         // Check semantic cache — apply immediately if hit.
         if !content_hash.is_empty() {
             if let Some(cached_json) = semantic_cache.get(&content_hash) {
+                cache_hits += 1;
                 let extraction = parse_response(&cached_json, &source_file);
                 for node in extraction.nodes {
                     graph.add_node(node);
@@ -111,6 +118,7 @@ pub(crate) async fn run_llm_extraction(
             }
         }
 
+        cache_misses += 1;
         llm_tasks.push((
             entry.path.clone(),
             entry.kind.clone(),
@@ -221,6 +229,8 @@ pub(crate) async fn run_llm_extraction(
         nodes_added,
         edges_added,
         token_tracker,
+        cache_hits,
+        cache_misses,
     }
 }
 

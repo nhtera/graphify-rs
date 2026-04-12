@@ -56,8 +56,12 @@ pub fn summarize_communities(graph: &KnowledgeGraph) -> Vec<CommunitySummary> {
         // Top 8 nodes by degree.
         let top_nodes: Vec<String> = members.iter().take(8).cloned().collect();
 
-        // Label: most common NodeKind + top 3 node labels.
-        let label = build_community_label(graph, &members);
+        // Label: prefer LLM-generated label if available, else deterministic.
+        let label = graph
+            .community_labels
+            .get(&comm_id)
+            .cloned()
+            .unwrap_or_else(|| build_community_label(graph, &members));
 
         summaries.push(CommunitySummary {
             id: comm_id,

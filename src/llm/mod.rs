@@ -6,6 +6,7 @@
 pub mod client;
 pub mod extraction;
 pub mod gemini;
+pub mod labeling;
 pub mod openai;
 pub mod prompt;
 pub mod token_tracker;

@@ -196,7 +196,12 @@ pub fn build_legend_json(graph: &KnowledgeGraph, ids: &[&str]) -> String {
         .iter()
         .map(|(c, count)| {
             let color = COMMUNITY_PALETTE[*c as usize % COMMUNITY_PALETTE.len()];
-            format!(r#"{{"id":{c},"color":"{color}","count":{count}}}"#)
+            let label = graph
+                .community_labels
+                .get(c)
+                .map(|l| format!(r#","label":"{}""#, json_escape(l)))
+                .unwrap_or_default();
+            format!(r#"{{"id":{c},"color":"{color}","count":{count}{label}}}"#)
         })
         .collect();
 

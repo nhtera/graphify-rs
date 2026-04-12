@@ -53,6 +53,10 @@ pub struct BuildArgs {
     #[arg(long)]
     pub no_viz: bool,
 
+    /// Skip LLM community labeling
+    #[arg(long)]
+    pub no_labels: bool,
+
     /// Skip extraction, reload graph.json, run clustering + report only
     #[arg(long)]
     pub cluster_only: bool,
@@ -64,6 +68,10 @@ pub struct BuildArgs {
     /// Follow symbolic links during file discovery
     #[arg(long)]
     pub follow_symlinks: bool,
+
+    /// Skip corpus size warning for large projects
+    #[arg(long)]
+    pub force: bool,
 
     /// Build graph in undirected mode (Python-compatible, default: directed)
     #[arg(long)]
@@ -119,6 +127,21 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
             "\u{2713} Re-clustered: {community_count} communities (Q={modularity:.3})"
         );
         println!("  Report: {}", report_path.display());
+
+        // HTML visualization in cluster-only mode (unless --no-viz)
+        if !args.no_viz {
+            let html_path = config.output_dir.join("graph.html");
+            if graph.node_count() > crate::export::html_data::MAX_NODES_FOR_HTML {
+                println!(
+                    "  ⚠ Graph has {} nodes — HTML truncated to {}. Use Obsidian vault for full graph.",
+                    graph.node_count(),
+                    crate::export::html_data::MAX_NODES_FOR_HTML
+                );
+            }
+            crate::export::html::export(&graph, &html_path)?;
+            println!("  HTML: {}", html_path.display());
+        }
+
         return Ok(());
     }
 
@@ -128,6 +151,47 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
 
     if files.is_empty() {
         anyhow::bail!("No supported files found in {}", args.path.display());
+    }
+
+    // Step 1a.pre: Corpus size guard (skip with --force)
+    if !args.force {
+        let total_bytes: u64 = files
+            .iter()
+            .filter_map(|(path, _)| std::fs::metadata(path).ok())
+            .map(|m| m.len())
+            .sum();
+        let estimated_words = total_bytes / 5;
+
+        if files.len() > 200 || estimated_words > 2_000_000 {
+            eprintln!(
+                "⚠ Large corpus: {} files, ~{} words. This may take a while and consume significant LLM tokens.",
+                files.len(),
+                estimated_words
+            );
+            eprintln!("  Consider: graphify-rs build <subfolder> or use --force to proceed anyway.");
+
+            // List top 5 subdirectories by file count
+            let mut dir_counts: std::collections::HashMap<String, usize> =
+                std::collections::HashMap::new();
+            for (path, _) in &files {
+                if let Some(parent) = path
+                    .strip_prefix(&args.path)
+                    .ok()
+                    .and_then(|p| p.components().next())
+                {
+                    let dir = parent.as_os_str().to_string_lossy().to_string();
+                    *dir_counts.entry(dir).or_default() += 1;
+                }
+            }
+            let mut sorted: Vec<_> = dir_counts.into_iter().collect();
+            sorted.sort_by(|a, b| b.1.cmp(&a.1));
+            eprintln!("  Top directories:");
+            for (dir, count) in sorted.iter().take(5) {
+                eprintln!("    {dir}/  ({count} files)");
+            }
+
+            anyhow::bail!("Corpus too large. Use --force to proceed or pick a subfolder.");
+        }
     }
 
     // Step 1a.0: Auto-convert DOCX/XLSX to markdown sidecars for extraction.
@@ -357,13 +421,13 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
             .map(|c| Arc::new(c) as Arc<dyn crate::llm::LlmClient>),
     };
 
-    let llm_stats = if let Some(client) = llm_client {
+    let llm_stats = if let Some(ref client) = llm_client {
         let stats = build_llm_extraction::run_llm_extraction(
             &mut graph,
             &entries_to_process,
             &args.path,
             extraction_mode,
-            client,
+            Arc::clone(client),
             &config.output_dir,
             args.llm_concurrency,
         )
@@ -388,6 +452,22 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     // Step 5: Clustering — community detection
     let (community_count, modularity) = cluster::cluster_graph(&mut graph);
     tracing::info!("Clustering: {community_count} communities (modularity: {modularity:.3})");
+
+    // Step 5b: LLM community labeling (optional — needs API key + --no-labels not set)
+    if !args.no_labels {
+        if let Some(ref client) = llm_client {
+            match crate::llm::labeling::label_communities(&graph, client.as_ref()).await {
+                Ok(labels) if !labels.is_empty() => {
+                    println!("  Labels: {} communities named via LLM", labels.len());
+                    graph.community_labels = labels;
+                }
+                Ok(_) => { /* empty result, keep deterministic labels */ }
+                Err(e) => {
+                    tracing::warn!("Community labeling failed, using defaults: {e}");
+                }
+            }
+        }
+    }
 
     // Step 6: Update cache and save
     std::fs::create_dir_all(&config.output_dir)
@@ -463,6 +543,20 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     let detect_path = config.output_dir.join(".graphify_detect.json");
     generate_detect_json(&file_entries, &args.path, &detect_path)?;
     tracing::info!("Detection metadata saved to: {}", detect_path.display());
+
+    // Step 6f: HTML visualization (unless --no-viz)
+    if !args.no_viz {
+        let html_path = config.output_dir.join("graph.html");
+        if graph.node_count() > crate::export::html_data::MAX_NODES_FOR_HTML {
+            println!(
+                "  ⚠ Graph has {} nodes — HTML truncated to {}. Use Obsidian vault for full graph.",
+                graph.node_count(),
+                crate::export::html_data::MAX_NODES_FOR_HTML
+            );
+        }
+        crate::export::html::export(&graph, &html_path)?;
+        println!("  HTML: {}", html_path.display());
+    }
 
     // Summary
     print_summary(
@@ -762,6 +856,12 @@ fn print_summary(
                 stats.nodes_added, stats.edges_added
             );
             println!("  {}", stats.token_tracker.summary());
+        }
+        if stats.cache_hits > 0 || stats.cache_misses > 0 {
+            println!(
+                "  Cache: {} hits, {} misses",
+                stats.cache_hits, stats.cache_misses
+            );
         }
     }
     println!("  Communities: {communities} (Q={modularity:.3})");
