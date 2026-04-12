@@ -5,7 +5,7 @@
 //! HTML comment markers.
 
 use crate::commands::install_templates::{
-    AGENT_SNIPPET, CURSOR_RULE_TEMPLATE, MARKER, SKILL_TEMPLATE,
+    AGENT_SNIPPET, AIDER_SKILL_TEMPLATE, CURSOR_RULE_TEMPLATE, MARKER, SKILL_TEMPLATE,
 };
 use std::path::{Path, PathBuf};
 
@@ -160,10 +160,14 @@ pub async fn run(args: InstallArgs) -> anyhow::Result<()> {
         home.join(config.skill_dir)
     };
 
-    // 1. Write SKILL.md
+    // 1. Write SKILL.md (platform-specific template)
+    let skill_content = match key {
+        "aider" => AIDER_SKILL_TEMPLATE,
+        _ => SKILL_TEMPLATE,
+    };
     std::fs::create_dir_all(&skill_dir)?;
     let skill_path = skill_dir.join("SKILL.md");
-    std::fs::write(&skill_path, SKILL_TEMPLATE)?;
+    std::fs::write(&skill_path, skill_content)?;
     println!("✓ Wrote {}", skill_path.display());
 
     // 2. Write version file
@@ -180,6 +184,11 @@ pub async fn run(args: InstallArgs) -> anyhow::Result<()> {
     // 4. Platform-specific hooks/configs
     crate::commands::install_hooks::post_install(key)?;
 
+    // 5. Write MCP config for platforms that support it
+    if let Some(mcp_path) = mcp_config_path(key) {
+        write_mcp_config(&mcp_path)?;
+    }
+
     println!("✓ Installed graphify for {} (v{})", config.name, env!("CARGO_PKG_VERSION"));
     println!("  Skill:  {}", skill_path.display());
     Ok(())
@@ -191,8 +200,100 @@ fn install_cursor() -> anyhow::Result<()> {
     std::fs::create_dir_all(&rules_dir)?;
     let rule_path = rules_dir.join("graphify.mdc");
     std::fs::write(&rule_path, CURSOR_RULE_TEMPLATE)?;
+
+    // Write MCP config for Cursor
+    if let Some(mcp_path) = mcp_config_path("cursor") {
+        write_mcp_config(&mcp_path)?;
+    }
+
     println!("✓ Installed graphify for Cursor");
     println!("  Rule:   {}", rule_path.display());
+    Ok(())
+}
+
+/// Return the MCP config file path for platforms that support it, or None.
+fn mcp_config_path(platform_key: &str) -> Option<PathBuf> {
+    match platform_key {
+        "claude" => Some(PathBuf::from(".mcp.json")),
+        "cursor" => Some(PathBuf::from(".cursor/mcp.json")),
+        _ => None,
+    }
+}
+
+/// Write/update MCP server config with idempotent upsert.
+/// Creates the file if missing; preserves existing entries.
+fn write_mcp_config(path: &Path) -> anyhow::Result<()> {
+    use crate::commands::install_templates::{MCP_SERVER_ARGS, MCP_SERVER_COMMAND, MCP_SERVER_KEY};
+
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+
+    let mut root: serde_json::Value = if path.exists() {
+        let text = std::fs::read_to_string(path)?;
+        match serde_json::from_str(&text) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("  warning: cannot parse {}: {} (skipping MCP config)", path.display(), e);
+                return Ok(());
+            }
+        }
+    } else {
+        serde_json::json!({})
+    };
+
+    let servers = root
+        .as_object_mut()
+        .ok_or_else(|| anyhow::anyhow!("{} root is not a JSON object", path.display()))?
+        .entry("mcpServers")
+        .or_insert_with(|| serde_json::json!({}));
+
+    let servers_obj = servers
+        .as_object_mut()
+        .ok_or_else(|| anyhow::anyhow!("mcpServers is not a JSON object in {}", path.display()))?;
+
+    // Idempotent: skip if already present
+    if servers_obj.contains_key(MCP_SERVER_KEY) {
+        println!("  MCP:    {} (already configured)", path.display());
+        return Ok(());
+    }
+
+    let args: Vec<serde_json::Value> = MCP_SERVER_ARGS.iter().map(|a| serde_json::json!(a)).collect();
+    servers_obj.insert(
+        MCP_SERVER_KEY.to_string(),
+        serde_json::json!({
+            "command": MCP_SERVER_COMMAND,
+            "args": args,
+        }),
+    );
+
+    std::fs::write(path, serde_json::to_string_pretty(&root)?)?;
+    println!("  MCP:    {} (graphify-rs serve)", path.display());
+    Ok(())
+}
+
+/// Remove graphify entry from MCP config during uninstall.
+pub(crate) fn remove_mcp_config(path: &Path) -> anyhow::Result<()> {
+    use crate::commands::install_templates::MCP_SERVER_KEY;
+
+    if !path.exists() {
+        return Ok(());
+    }
+
+    let text = std::fs::read_to_string(path)?;
+    let mut root: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(v) => v,
+        Err(_) => return Ok(()),
+    };
+
+    if let Some(servers) = root.get_mut("mcpServers").and_then(|v| v.as_object_mut()) {
+        if servers.remove(MCP_SERVER_KEY).is_some() {
+            std::fs::write(path, serde_json::to_string_pretty(&root)?)?;
+            println!("  Removed graphify from {}", path.display());
+        }
+    }
     Ok(())
 }
 
@@ -284,5 +385,127 @@ mod tests {
     fn test_skill_template_not_empty() {
         assert!(!SKILL_TEMPLATE.is_empty());
         assert!(SKILL_TEMPLATE.contains("graphify-rs"));
+    }
+
+    #[test]
+    fn test_skill_template_has_frontmatter() {
+        assert!(SKILL_TEMPLATE.contains("name: graphify"));
+        assert!(SKILL_TEMPLATE.contains("trigger: /graphify"));
+    }
+
+    #[test]
+    fn test_aider_template_no_frontmatter() {
+        assert!(!AIDER_SKILL_TEMPLATE.contains("---"));
+        assert!(AIDER_SKILL_TEMPLATE.contains("graphify-rs"));
+    }
+
+    #[test]
+    fn test_mcp_config_path_claude() {
+        assert_eq!(mcp_config_path("claude"), Some(PathBuf::from(".mcp.json")));
+    }
+
+    #[test]
+    fn test_mcp_config_path_cursor() {
+        assert_eq!(mcp_config_path("cursor"), Some(PathBuf::from(".cursor/mcp.json")));
+    }
+
+    #[test]
+    fn test_mcp_config_path_unsupported() {
+        assert_eq!(mcp_config_path("aider"), None);
+        assert_eq!(mcp_config_path("codex"), None);
+    }
+
+    #[test]
+    fn test_write_mcp_config_creates_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".mcp.json");
+        write_mcp_config(&path).unwrap();
+
+        let content: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let server = &content["mcpServers"]["graphify"];
+        assert_eq!(server["command"], "graphify-rs");
+        assert_eq!(server["args"][0], "serve");
+    }
+
+    #[test]
+    fn test_write_mcp_config_idempotent() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".mcp.json");
+        write_mcp_config(&path).unwrap();
+        let first = std::fs::read_to_string(&path).unwrap();
+
+        write_mcp_config(&path).unwrap();
+        let second = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(first, second);
+    }
+
+    #[test]
+    fn test_write_mcp_config_preserves_existing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".mcp.json");
+        std::fs::write(&path, r#"{"mcpServers":{"other":{"command":"other-tool"}}}"#).unwrap();
+
+        write_mcp_config(&path).unwrap();
+
+        let content: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        // Existing entry preserved
+        assert_eq!(content["mcpServers"]["other"]["command"], "other-tool");
+        // New entry added
+        assert_eq!(content["mcpServers"]["graphify"]["command"], "graphify-rs");
+    }
+
+    #[test]
+    fn test_write_mcp_config_skips_malformed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".mcp.json");
+        std::fs::write(&path, "not json at all").unwrap();
+
+        // Should not error, just warn and skip
+        write_mcp_config(&path).unwrap();
+
+        // File unchanged
+        let content = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(content, "not json at all");
+    }
+
+    #[test]
+    fn test_remove_mcp_config() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".mcp.json");
+        write_mcp_config(&path).unwrap();
+
+        remove_mcp_config(&path).unwrap();
+
+        let content: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(content["mcpServers"].as_object().unwrap().is_empty());
+    }
+
+    #[test]
+    fn test_remove_mcp_config_no_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nonexistent.json");
+        // Should not error
+        remove_mcp_config(&path).unwrap();
+    }
+
+    #[test]
+    fn test_remove_mcp_config_preserves_others() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".mcp.json");
+        std::fs::write(
+            &path,
+            r#"{"mcpServers":{"graphify":{"command":"graphify-rs"},"other":{"command":"other-tool"}}}"#,
+        )
+        .unwrap();
+
+        remove_mcp_config(&path).unwrap();
+
+        let content: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert!(!content["mcpServers"].as_object().unwrap().contains_key("graphify"));
+        assert_eq!(content["mcpServers"]["other"]["command"], "other-tool");
     }
 }

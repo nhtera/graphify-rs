@@ -52,6 +52,16 @@ pub async fn run(args: UninstallArgs) -> anyhow::Result<()> {
     // 3. Remove platform-specific hooks/configs
     crate::commands::install_hooks::post_uninstall(key)?;
 
+    // 4. Remove MCP config entry
+    let mcp_paths: &[&str] = match key {
+        "claude" => &[".mcp.json"],
+        "cursor" => &[".cursor/mcp.json"],
+        _ => &[],
+    };
+    for mcp_path in mcp_paths {
+        crate::commands::install::remove_mcp_config(Path::new(mcp_path))?;
+    }
+
     println!("✓ Uninstalled graphify for {}", config.name);
     Ok(())
 }

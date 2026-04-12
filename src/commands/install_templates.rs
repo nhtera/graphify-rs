@@ -1,32 +1,108 @@
 //! Embedded templates for platform install — SKILL.md and agent file snippets.
 
 /// SKILL.md content installed to platform skill directories.
-pub const SKILL_TEMPLATE: &str = r#"# Graphify Knowledge Graph
+/// Full pipeline orchestration skill.
+pub const SKILL_TEMPLATE: &str = r#"---
+name: graphify
+description: "any input (code, docs, papers, images) → knowledge graph → clustered communities → HTML + JSON + audit report"
+trigger: /graphify
+---
 
-A knowledge graph is available for this project, built by graphify-rs.
-Query it before reading raw source files — it's typically 50–100x more token-efficient.
+# /graphify
 
-## Available Commands
+Turn any folder into a navigable knowledge graph with community detection,
+an honest audit trail, and three outputs: interactive HTML, GraphRAG-ready
+JSON, and a plain-language GRAPH_REPORT.md.
 
-| Command | Description |
-|---------|-------------|
-| `graphify-rs query search "<question>"` | Search the knowledge graph |
-| `graphify-rs query path "<from>" "<to>"` | Find shortest path between nodes |
-| `graphify-rs query explain "<label>"` | Full node details + connections |
-| `graphify-rs report -g ./graphify-out` | Generate analysis report |
-| `graphify-rs bench -g ./graphify-out` | Benchmark token reduction |
+## Usage
 
-## Usage Tips
+```
+/graphify                              # full pipeline on current directory
+/graphify <path>                       # full pipeline on specific path
+/graphify <path> --mode deep           # aggressive inference, richer edges
+/graphify <path> --update              # incremental rebuild (changed files only)
+/graphify <path> --cluster-only        # re-cluster existing graph
+/graphify <path> --no-viz              # skip HTML visualization
+/graphify <path> --no-labels           # skip LLM community labeling
+/graphify <path> --force               # bypass corpus size guard
+/graphify <path> --watch               # watch for changes, auto-rebuild
+/graphify <path> --undirected          # undirected graph mode
+/graphify query "<question>"           # search the knowledge graph
+/graphify query "<question>" --dfs     # DFS traversal for deep paths
+/graphify explain "<node>"             # full node details + connections
+/graphify path "<from>" "<to>"         # shortest path between nodes
+```
 
-- **Always query the graph first** before reading raw source files
-- Use `query search` for broad questions, `query explain` for specifics
-- Graph data default location: `./graphify-out/`
-- Run `graphify-rs build .` to rebuild after significant changes
-- Run `graphify-rs bench` to measure token savings
+## What You Must Do When Invoked
+
+Parse the user's input for a path and optional flags.
+If no path given, use `.` (current directory). Do not ask for a path.
+
+### Step 1 — Verify installation
+
+Run: `which graphify-rs || where graphify-rs`
+
+If not found, tell the user:
+> graphify-rs is not on PATH. Install from https://github.com/nhtera/graphify-rs
+
+### Step 2 — Build the graph
+
+Run the build command with any flags the user passed:
+
+```bash
+graphify-rs build <path> [--mode deep] [--update] [--no-viz] [--force] [--no-labels] [--cluster-only] [--undirected]
+```
+
+Read stdout. The binary prints structured progress: file discovery → AST parsing → LLM extraction → clustering → export.
+
+If `--watch` was requested, run `graphify-rs watch <path>` instead (long-running).
+
+### Step 3 — Present results
+
+After build completes, summarize the key outputs:
+
+1. **Read `graphify-out/GRAPH_REPORT.md`** — extract top findings: god nodes, surprising cross-community edges, isolated nodes, suggested investigations
+2. **Stats** from build output — node count, edge count, community count, files processed
+3. **Output locations**:
+   - `graphify-out/graph.html` — interactive visualization (open in browser)
+   - `graphify-out/graph.json` — full graph data (GraphRAG-ready)
+   - `graphify-out/GRAPH_REPORT.md` — plain-language audit report
+
+If build produced warnings or errors, relay them clearly.
+
+### Step 4 — Query guidance
+
+Tell the user they can now explore the graph:
+
+```bash
+graphify-rs query search "<question>"    # broad search
+graphify-rs query explain "<node>"       # node details + connections
+graphify-rs query path "<from>" "<to>"   # shortest path
+graphify-rs bench                        # measure token savings vs raw files
+graphify-rs report                       # regenerate report
+```
+
+### Step 5 — Optional exports
+
+Mention available export formats if relevant:
+
+```bash
+graphify-rs export obsidian              # Obsidian vault
+graphify-rs export svg                   # SVG diagram (requires graphviz)
+graphify-rs export graphml               # GraphML for Gephi/yEd
+graphify-rs export neo4j                 # Neo4j (requires --features neo4j)
+graphify-rs export canvas                # Obsidian canvas format
+graphify-rs spec                         # Generate wiki pages
+```
+
+## Incremental Rebuilds
+
+After code changes, run `graphify-rs build --update .` to rebuild only changed files.
+The graph uses SHA-256 content hashing — unchanged files are skipped automatically.
 
 ## MCP Server
 
-To use graphify-rs as an MCP server, add to your platform config:
+The graph is also available as an MCP server for tool-based access:
 
 ```json
 {
@@ -39,8 +115,14 @@ To use graphify-rs as an MCP server, add to your platform config:
 }
 ```
 
-Tools exposed: `query_graph`, `get_node`, `get_neighbors`, `get_community`,
-`god_nodes`, `graph_stats`, `shortest_path`.
+Tools: `query_graph`, `get_node`, `get_neighbors`, `get_community`, `god_nodes`, `graph_stats`, `shortest_path`.
+
+## Notes
+
+- Without `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, runs in AST-only mode (no semantic extraction, no community labels)
+- Default output directory: `./graphify-out/`
+- Supports 19 languages for AST parsing (Rust, Python, TypeScript, Go, Java, C, C++, C#, Ruby, PHP, Swift, Kotlin, Scala, Lua, Zig, Elixir, Dart, HCL, Bash)
+- Query the graph before reading raw source files — typically 50–100x more token-efficient
 "#;
 
 /// Snippet appended to CLAUDE.md or AGENTS.md in the project root.
@@ -55,6 +137,9 @@ graphify-rs query search "<your question>"
 graphify-rs query explain "<node label>"
 graphify-rs bench   # see token savings
 ```
+
+Rebuild after changes: `graphify-rs build --update .`
+Full rebuild: `graphify-rs build .`
 <!-- /graphify -->
 "#;
 
@@ -65,16 +150,39 @@ pub const MARKER: &str = "<!-- graphify -->";
 pub const MARKER_END: &str = "<!-- /graphify -->";
 
 /// Cursor rule file (.cursor/rules/graphify.mdc) with alwaysApply frontmatter.
+/// Full pipeline orchestration adapted for Cursor's `.mdc` format.
 pub const CURSOR_RULE_TEMPLATE: &str = r#"---
-description: graphify knowledge graph context
+description: graphify knowledge graph — build, query, and explore
 alwaysApply: true
 ---
 
 This project has a graphify knowledge graph at graphify-out/.
 
+## Build
+
+- Run `graphify-rs build .` to build the full knowledge graph
+- Run `graphify-rs build --update .` to incrementally rebuild after code changes
+- Add `--mode deep` for aggressive inference with richer edges
+- Add `--no-labels` to skip LLM community labeling
+
+## Query
+
 - Before answering architecture or codebase questions, run `graphify-rs query search "<question>"` for graph context
+- Use `graphify-rs query explain "<node>"` for full node details
+- Use `graphify-rs query path "<from>" "<to>"` for shortest path
+- Run `graphify-rs bench` to measure token savings vs raw files
+
+## Outputs
+
+- `graphify-out/graph.html` — interactive visualization
+- `graphify-out/graph.json` — full graph data
+- `graphify-out/GRAPH_REPORT.md` — audit report
+
+## Notes
+
 - If graphify-out/wiki/index.md exists, navigate it instead of reading raw files
-- After modifying code files, run `graphify-rs build --update .` to keep the graph current
+- Without API keys, runs in AST-only mode (19 languages supported)
+- Query the graph before reading raw source files — 50–100x more token-efficient
 "#;
 
 /// Claude PreToolUse hook matcher pattern.
@@ -113,3 +221,40 @@ export const GraphifyPlugin = async ({ directory }) => {
   };
 };
 "#;
+
+/// Aider skill template — no YAML frontmatter (Aider doesn't support slash command triggers).
+pub const AIDER_SKILL_TEMPLATE: &str = r#"# Graphify Knowledge Graph
+
+This project has a knowledge graph built by graphify-rs.
+Query it before reading raw source files — typically 50–100x more token-efficient.
+
+## Build
+
+Run `graphify-rs build .` to build the full knowledge graph.
+Run `graphify-rs build --update .` to incrementally rebuild after changes.
+Add `--mode deep` for aggressive inference with richer edges.
+
+## Query
+
+- `graphify-rs query search "<question>"` — broad search
+- `graphify-rs query explain "<node>"` — node details + connections
+- `graphify-rs query path "<from>" "<to>"` — shortest path
+- `graphify-rs bench` — measure token savings vs raw files
+
+## Outputs
+
+- `graphify-out/graph.html` — interactive visualization
+- `graphify-out/graph.json` — full graph data (GraphRAG-ready)
+- `graphify-out/GRAPH_REPORT.md` — plain-language audit report
+
+## Notes
+
+- Without API keys, runs in AST-only mode (19 languages supported)
+- Default output: `./graphify-out/`
+"#;
+
+/// MCP server config JSON for platforms that support `.mcp.json`.
+pub const MCP_SERVER_KEY: &str = "graphify";
+pub const MCP_SERVER_COMMAND: &str = "graphify-rs";
+pub const MCP_SERVER_ARGS: &[&str] = &["serve", "-g", "./graphify-out"];
+
