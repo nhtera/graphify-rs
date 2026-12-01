@@ -1,25 +1,19 @@
 //! TypeScript/JavaScript AST extractor — functions, classes, interfaces, imports, exports.
 
 use super::extractor::{collect_nodes_of_kind, get_name, node_text, symbol_id};
-use super::tsconfig_paths::PathAliasMap;
 use super::{make_extracted_edge, make_symbol_node, ParseResult};
 use crate::graph::{EdgeKind, Node, NodeKind};
 use tree_sitter::Node as TsNode;
 
 /// Extract symbols and relationships from a TypeScript/JavaScript source file AST.
-/// Optionally resolves import path aliases via tsconfig.json paths.
-pub fn extract(
-    root: TsNode,
-    source: &[u8],
-    file_id: &str,
-    aliases: Option<&PathAliasMap>,
-) -> ParseResult {
+/// Import specifiers are emitted raw (see [`JS_MODULE_PREFIX`]).
+pub fn extract(root: TsNode, source: &[u8], file_id: &str) -> ParseResult {
     let mut result = ParseResult::default();
 
     extract_functions(&mut result, root, source, file_id);
     extract_classes(&mut result, root, source, file_id);
     extract_interfaces(&mut result, root, source, file_id);
-    extract_imports(&mut result, root, source, file_id, aliases);
+    extract_imports(&mut result, root, source, file_id);
 
     result
 }
@@ -150,37 +144,73 @@ fn extract_interfaces(result: &mut ParseResult, root: TsNode, source: &[u8], fil
     }
 }
 
-fn extract_imports(
-    result: &mut ParseResult,
-    root: TsNode,
-    source: &[u8],
-    file_id: &str,
-    aliases: Option<&PathAliasMap>,
-) {
-    for node in collect_nodes_of_kind(root, &["import_statement"]) {
-        if let Some(source_node) = node.child_by_field_name("source") {
-            let raw = node_text(source_node, source);
-            // Strip quotes: 'module' or "module"
-            let raw_module = raw.trim_matches(|c| c == '\'' || c == '"');
-            if !raw_module.is_empty() {
-                // Resolve path alias if available (e.g., @/utils → src/utils)
-                let module = if let Some(aliases) = aliases {
-                    super::tsconfig_paths::resolve_alias(raw_module, aliases)
-                        .unwrap_or_else(|| raw_module.to_string())
-                } else {
-                    raw_module.to_string()
+/// Prefix marking an import target as a raw JS/TS module specifier.
+/// Resolution to a file happens later in
+/// [`super::module_resolution::JsModuleResolver`], which knows the importer's
+/// path, the repo's file list, tsconfig `paths`/`baseUrl` and workspace packages.
+pub const JS_MODULE_PREFIX: &str = "jsmod:";
+
+/// Collect module specifiers from `import … from`, `export … from`,
+/// `import x = require(…)`, dynamic `import(…)` and `require(…)`, and emit
+/// one `Imports` edge per specifier: `file_id → "jsmod:<specifier>"`.
+fn extract_imports(result: &mut ParseResult, root: TsNode, source: &[u8], file_id: &str) {
+    let mut push = |spec_node: TsNode| {
+        let Some(spec) = string_literal(spec_node, source) else {
+            return;
+        };
+        let mut edge = make_extracted_edge(EdgeKind::Imports, file_id);
+        edge.source_location = Some(format!("L{}", spec_node.start_position().row + 1));
+        result
+            .edges
+            .push((file_id.to_string(), format!("{JS_MODULE_PREFIX}{spec}"), edge));
+    };
+
+    let kinds = [
+        "import_statement",
+        "export_statement",
+        "import_require_clause",
+        "call_expression",
+    ];
+    for node in collect_nodes_of_kind(root, &kinds) {
+        match node.kind() {
+            "import_statement" | "export_statement" | "import_require_clause" => {
+                if let Some(src) = node.child_by_field_name("source") {
+                    push(src);
+                }
+            }
+            _ => {
+                // Dynamic import('x') or require('x') with a literal argument.
+                let Some(func) = node.child_by_field_name("function") else {
+                    continue;
                 };
-                let target_id = module
-                    .replace(['/', '.', '@', '-'], "_")
-                    .to_lowercase();
-                result.edges.push((
-                    file_id.to_string(),
-                    target_id,
-                    make_extracted_edge(EdgeKind::Imports, file_id),
-                ));
+                let is_import = func.kind() == "import";
+                let is_require =
+                    func.kind() == "identifier" && node_text(func, source) == "require";
+                if !(is_import || is_require) {
+                    continue;
+                }
+                if let Some(first) = node
+                    .child_by_field_name("arguments")
+                    .and_then(|args| args.named_child(0))
+                {
+                    push(first);
+                }
             }
         }
     }
+}
+
+/// Text of a string literal node without quotes. Template strings are
+/// accepted only without `${…}` substitutions.
+fn string_literal(node: TsNode, source: &[u8]) -> Option<String> {
+    match node.kind() {
+        "string" => {}
+        "template_string" if node.named_child_count() == 0 => {}
+        _ => return None,
+    }
+    let raw = node_text(node, source);
+    let spec = raw.trim_matches(|c| c == '\'' || c == '"' || c == '`');
+    (!spec.is_empty()).then(|| spec.to_string())
 }
 
 #[cfg(test)]
@@ -193,7 +223,7 @@ mod tests {
         let lang: tree_sitter::Language = tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into();
         parser.set_language(&lang).unwrap();
         let tree = parser.parse(source, None).unwrap();
-        extract(tree.root_node(), source.as_bytes(), "test_ts", None)
+        extract(tree.root_node(), source.as_bytes(), "test_ts")
     }
 
     #[test]
@@ -214,56 +244,56 @@ mod tests {
         assert!(result.nodes.iter().any(|n| n.label == "Foo"));
     }
 
+    fn import_targets(source: &str) -> Vec<String> {
+        parse_ts(source)
+            .edges
+            .into_iter()
+            .filter(|(_, _, e)| e.kind == EdgeKind::Imports)
+            .map(|(_, t, _)| t)
+            .collect()
+    }
+
     #[test]
     fn test_extract_import() {
-        let result = parse_ts("import { foo } from './bar';");
-        assert!(result
-            .edges
-            .iter()
-            .any(|(_, _, e)| e.kind == EdgeKind::Imports));
+        assert_eq!(import_targets("import { foo } from './bar';"), vec!["jsmod:./bar"]);
     }
 
     #[test]
-    fn test_extract_import_with_alias() {
-        let mut aliases = PathAliasMap::new();
-        aliases.insert("@/".to_string(), vec!["src/".to_string()]);
-
-        let mut parser = Parser::new();
-        let lang: tree_sitter::Language = tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into();
-        parser.set_language(&lang).unwrap();
-        let source = "import { Button } from '@/components/Button';";
-        let tree = parser.parse(source, None).unwrap();
-        let result = extract(tree.root_node(), source.as_bytes(), "test_ts", Some(&aliases));
-
-        // Should resolve @/components/Button → src/components/Button → src_components_button
-        let import_edge = result
-            .edges
-            .iter()
-            .find(|(_, _, e)| e.kind == EdgeKind::Imports);
-        assert!(import_edge.is_some());
-        let (_, target_id, _) = import_edge.unwrap();
-        assert_eq!(target_id, "src_components_button");
+    fn test_extract_import_keeps_raw_specifier() {
+        // Aliases and packages are resolved later, not mangled here.
+        assert_eq!(
+            import_targets("import { Button } from '@/components/Button';\nimport React from 'react';"),
+            vec!["jsmod:@/components/Button", "jsmod:react"]
+        );
     }
 
     #[test]
-    fn test_extract_import_no_alias_match() {
-        let mut aliases = PathAliasMap::new();
-        aliases.insert("@/".to_string(), vec!["src/".to_string()]);
+    fn test_extract_reexports_dynamic_and_require() {
+        let src = r#"
+export * from './x';
+export { a } from "../b/c.js";
+export const local = 1;
+async function f() { await import('./y'); }
+const z = require('./z');
+import fs = require('fs');
+const notStatic = require(name);
+"#;
+        let mut targets = import_targets(src);
+        targets.sort();
+        assert_eq!(
+            targets,
+            vec!["jsmod:../b/c.js", "jsmod:./x", "jsmod:./y", "jsmod:./z", "jsmod:fs"]
+        );
+    }
 
-        let mut parser = Parser::new();
-        let lang: tree_sitter::Language = tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into();
-        parser.set_language(&lang).unwrap();
-        let source = "import React from 'react';";
-        let tree = parser.parse(source, None).unwrap();
-        let result = extract(tree.root_node(), source.as_bytes(), "test_ts", Some(&aliases));
-
-        // 'react' has no alias match — stays as 'react'
-        let import_edge = result
+    #[test]
+    fn test_import_edge_has_line() {
+        let result = parse_ts("\n\nimport a from './a';");
+        let (_, _, edge) = result
             .edges
             .iter()
-            .find(|(_, _, e)| e.kind == EdgeKind::Imports);
-        assert!(import_edge.is_some());
-        let (_, target_id, _) = import_edge.unwrap();
-        assert_eq!(target_id, "react");
+            .find(|(_, _, e)| e.kind == EdgeKind::Imports)
+            .unwrap();
+        assert_eq!(edge.source_location.as_deref(), Some("L3"));
     }
 }

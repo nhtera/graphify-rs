@@ -10,6 +10,8 @@ use std::path::Path;
 use tree_sitter::{Language, Parser};
 
 use super::extractor::{collect_nodes_of_kind, node_text, symbol_id};
+use super::module_resolution::{JsModuleResolver, JsResolution};
+use super::typescript::JS_MODULE_PREFIX;
 
 // ---------------------------------------------------------------------------
 // Call expression AST node kinds per language
@@ -157,9 +159,24 @@ pub fn resolve_calls(graph: &mut KnowledgeGraph, root: &Path) -> usize {
             };
 
             let callee_lower = callee_name.to_lowercase();
-            let Some(candidates) = symbol_table.get(&callee_lower) else {
+            let Some(all_candidates) = symbol_table.get(&callee_lower) else {
                 continue;
             };
+            // A call can only target a symbol in a compatible language
+            // (a Python call never resolves to a Go function of the same name).
+            let candidates: Vec<(String, Option<String>)> = all_candidates
+                .iter()
+                .filter(|(_, sf)| {
+                    sf.as_deref()
+                        .and_then(|f| Path::new(f).extension().and_then(|e| e.to_str()))
+                        .is_some_and(|e| language_family(e) == language_family(ext))
+                })
+                .cloned()
+                .collect();
+            if candidates.is_empty() {
+                continue;
+            }
+            let candidates = &candidates;
 
             // Resolve ambiguity: prefer same-file symbol, skip if still ambiguous.
             let target_id = resolve_symbol(candidates, source_file);
@@ -220,6 +237,17 @@ pub fn resolve_calls(graph: &mut KnowledgeGraph, root: &Path) -> usize {
     }
 
     edges_added
+}
+
+/// Group extensions whose code can call each other directly.
+fn language_family(ext: &str) -> &str {
+    match ext {
+        "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "mts" | "cts" => "js",
+        "c" | "h" | "cpp" | "cc" | "cxx" | "hpp" | "m" | "mm" => "c",
+        "java" | "kt" | "kts" | "scala" => "jvm",
+        "ex" | "exs" => "elixir",
+        other => other,
+    }
 }
 
 /// Resolve a symbol name to a single target node ID.
@@ -353,13 +381,24 @@ pub struct UnresolvedImport {
 /// Returns number of edges added.
 pub fn resolve_cross_file_imports(
     graph: &mut KnowledgeGraph,
-    _root: &Path,
+    root: &Path,
     unresolved_imports: &[UnresolvedImport],
 ) -> usize {
+    // JS/TS specifiers ("jsmod:<spec>") go through real module resolution;
+    // everything else uses the stem matching below.
+    let (js_imports, other_imports): (Vec<&UnresolvedImport>, Vec<&UnresolvedImport>) =
+        unresolved_imports
+            .iter()
+            .partition(|imp| imp.target_module.starts_with(JS_MODULE_PREFIX));
+    let mut edges_added = resolve_js_imports(graph, root, &js_imports);
+
     // Pass 1a: Build module_stem → file_node_id for file-level nodes only.
     // File nodes have label == relative path (e.g., "api.py") and were created
     // in build.rs Step 3 with upsert_node().
     let mut module_map: HashMap<String, String> = HashMap::new();
+    // Bare filename stems ("utils" for src/utils.py) are a weaker signal than a
+    // full path match, so they live in their own map and yield INFERRED edges.
+    let mut bare_map: HashMap<String, String> = HashMap::new();
     // Track bare stems that collide (e.g., src/utils.py vs lib/utils.py both → "utils").
     // On collision, remove the bare stem entry to force full-path matching.
     let mut bare_stem_collisions: HashSet<String> = HashSet::new();
@@ -385,13 +424,13 @@ pub fn resolve_cross_file_imports(
                         .to_lowercase();
                     module_map.insert(stem.clone(), node.id.clone());
                     if bare_stem != stem {
-                        if module_map.contains_key(&bare_stem) {
+                        if bare_map.contains_key(&bare_stem) {
                             // Collision: two files with same bare name (e.g., src/utils.py + lib/utils.py).
                             // Remove ambiguous bare stem — force full-path matching.
-                            module_map.remove(&bare_stem);
+                            bare_map.remove(&bare_stem);
                             bare_stem_collisions.insert(bare_stem);
                         } else if !bare_stem_collisions.contains(&bare_stem) {
-                            module_map.insert(bare_stem, node.id.clone());
+                            bare_map.insert(bare_stem, node.id.clone());
                         }
                     }
                 }
@@ -435,7 +474,7 @@ pub fn resolve_cross_file_imports(
 
     // Also include unresolved imports from AST parsing (targets didn't exist as nodes).
     let mut all_imports: Vec<(String, String, EdgeKind)> = edges_snapshot;
-    for imp in unresolved_imports {
+    for imp in other_imports {
         all_imports.push((
             imp.from_id.clone(),
             imp.target_module.clone(),
@@ -482,31 +521,32 @@ pub fn resolve_cross_file_imports(
         // The target_id from import extraction is a lowercased module name like
         // "storage", "collections_ordereddict", or "os". Match against module stems.
 
-        // Exact module match → file-level DependsOn edge.
-        if let Some(target_file_id) = module_map.get(target_id) {
-            if src_id != target_file_id {
-                let pair = (src_id.clone(), target_file_id.clone());
-                if !seen.contains(&pair) {
-                    seen.insert(pair);
-                    new_edges.push((
-                        src_id.clone(),
-                        target_file_id.clone(),
-                        Edge {
-                            kind: EdgeKind::ImportsFrom,
-                            confidence: Confidence::Extracted,
-                            confidence_score: 1.0,
-                            weight: 1.0,
-                            source_file: None,
-                            source_location: None,
-                        },
-                    ));
-                }
+        // Full-path module match → EXTRACTED; unique bare filename stem → INFERRED.
+        let resolved = module_map
+            .get(target_id)
+            .map(|id| (id, Confidence::Extracted, 1.0))
+            .or_else(|| bare_map.get(target_id).map(|id| (id, Confidence::Inferred, 0.6)));
+        if let Some((target_file_id, confidence, score)) = resolved
+            && src_id != target_file_id
+        {
+            let pair = (src_id.clone(), target_file_id.clone());
+            if seen.insert(pair) {
+                new_edges.push((
+                    src_id.clone(),
+                    target_file_id.clone(),
+                    Edge {
+                        kind: EdgeKind::ImportsFrom,
+                        confidence,
+                        confidence_score: score,
+                        weight: score,
+                        source_file: None,
+                        source_location: None,
+                    },
+                ));
             }
-            continue;
         }
     }
 
-    let mut edges_added = 0usize;
     for (from, to, edge) in new_edges {
         if graph.add_edge(&from, &to, edge).is_some() {
             edges_added += 1;
@@ -514,6 +554,65 @@ pub fn resolve_cross_file_imports(
     }
 
     edges_added
+}
+
+/// Resolve JS/TS import specifiers to repo files and add `ImportsFrom`
+/// file → file edges. Bare package names (`react`, `fs`) are external and
+/// produce no edge. Returns the number of edges added.
+fn resolve_js_imports(graph: &mut KnowledgeGraph, root: &Path, imports: &[&UnresolvedImport]) -> usize {
+    if imports.is_empty() {
+        return 0;
+    }
+
+    // Repo files = file nodes (id is the mangled relative path).
+    let files: Vec<String> = graph
+        .inner()
+        .node_weights()
+        .filter_map(|n| {
+            let sf = n.source_file.as_deref()?;
+            (n.label == sf && n.id == file_node_id(sf)).then(|| sf.replace('\\', "/"))
+        })
+        .collect();
+    let resolver = JsModuleResolver::new(root, files);
+
+    let (mut added, mut external, mut unresolved) = (0usize, 0usize, 0usize);
+    for imp in imports {
+        let spec = &imp.target_module[JS_MODULE_PREFIX.len()..];
+        let Some(importer) = imp.edge.source_file.as_deref() else {
+            continue;
+        };
+        match resolver.resolve(importer, spec) {
+            JsResolution::File { path, confidence } => {
+                let target = file_node_id(&path);
+                if target == imp.from_id {
+                    continue;
+                }
+                let score = if confidence == Confidence::Extracted { 1.0 } else { 0.9 };
+                let edge = Edge {
+                    kind: EdgeKind::ImportsFrom,
+                    confidence,
+                    confidence_score: score,
+                    weight: score,
+                    source_file: Some(importer.to_string()),
+                    source_location: imp.edge.source_location.clone(),
+                };
+                if graph.add_edge(&imp.from_id, &target, edge).is_some() {
+                    added += 1;
+                }
+            }
+            JsResolution::External => external += 1,
+            JsResolution::Unresolved => unresolved += 1,
+        }
+    }
+    tracing::info!(
+        "JS/TS imports: {added} file edges, {external} external package imports skipped, {unresolved} unresolved"
+    );
+    added
+}
+
+/// Node ID of a file node for a repo-relative path (matches build.rs).
+fn file_node_id(rel_path: &str) -> String {
+    rel_path.replace(['/', '\\', '.'], "_").to_lowercase()
 }
 
 // ---------------------------------------------------------------------------

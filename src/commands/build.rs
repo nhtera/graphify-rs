@@ -76,6 +76,20 @@ pub struct BuildArgs {
     /// Build graph in undirected mode (Python-compatible, default: directed)
     #[arg(long)]
     pub undirected: bool,
+
+    /// Skip semantic label merging of LLM concept nodes
+    /// (AST symbols and files are never merged either way)
+    #[arg(long)]
+    pub no_merge: bool,
+
+    /// Skip community detection and domain detection
+    /// (calls, imports and `query explain` don't need communities)
+    #[arg(long)]
+    pub no_cluster: bool,
+
+    /// Write graph.json pretty-printed (default: compact)
+    #[arg(long)]
+    pub pretty: bool,
 }
 
 /// A discovered file with its classification and content hash.
@@ -119,7 +133,7 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         );
 
         let (community_count, modularity) = cluster::cluster_graph(&mut graph);
-        graph.save_to_json(&graph_path)?;
+        graph.save_to_json_with(&graph_path, args.pretty)?;
 
         // Generate report.
         let report_path = config.output_dir.join("GRAPH_REPORT.md");
@@ -449,7 +463,14 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     // Step 4c: Semantic merge deduplication (Level 3) with entity canonicalization.
     // Merge near-duplicate nodes with similar labels and same kind.
     // Stores provenance (aliases, merged labels, source files) on surviving nodes.
-    let (merged_count, entity_map) = graph.semantic_merge_dedup(2);
+    let (merged_count, entity_map) = if args.no_merge {
+        (0, std::collections::HashMap::new())
+    } else {
+        let merge_start = Instant::now();
+        let result = graph.semantic_merge_dedup(2);
+        tracing::info!("Semantic merge took {:.2?}", merge_start.elapsed());
+        result
+    };
     if merged_count > 0 {
         tracing::info!(
             "Entity resolution: {merged_count} nodes merged, {} aliases applied",
@@ -457,16 +478,22 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
         );
     }
 
-    // Step 5: Clustering — community detection
-    let cluster_start = Instant::now();
-    let cluster_spinner = progress.stage_spinner("Clustering");
-    let (community_count, modularity) = cluster::cluster_graph(&mut graph);
-    cluster_spinner.finish_with_message(format!("{} communities (Q={:.3})", community_count, modularity));
-    progress.record_stage("Clustering", cluster_start.elapsed(), community_count as u64, "communities");
-    tracing::info!("Clustering: {community_count} communities (modularity: {modularity:.3})");
+    // Step 5: Clustering — community detection (skipped with --no-cluster)
+    let (community_count, modularity) = if args.no_cluster {
+        tracing::info!("Clustering skipped (--no-cluster)");
+        (0, 0.0)
+    } else {
+        let cluster_start = Instant::now();
+        let cluster_spinner = progress.stage_spinner("Clustering");
+        let (count, q) = cluster::cluster_graph(&mut graph);
+        cluster_spinner.finish_with_message(format!("{count} communities (Q={q:.3})"));
+        progress.record_stage("Clustering", cluster_start.elapsed(), count as u64, "communities");
+        tracing::info!("Clustering: {count} communities (modularity: {q:.3}) in {:.2?}", cluster_start.elapsed());
+        (count, q)
+    };
 
     // Step 5b: LLM community labeling (optional — needs API key + --no-labels not set)
-    if !args.no_labels {
+    if !args.no_labels && !args.no_cluster {
         if let Some(ref client) = llm_client {
             match crate::llm::labeling::label_communities(&graph, client.as_ref()).await {
                 Ok(labels) if !labels.is_empty() => {
@@ -482,7 +509,13 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     }
 
     // Step 5c: Domain emergence detection — cross-community bridge nodes.
-    let domains = cluster::domain_detection::detect_domains(&graph, 3);
+    let domain_start = Instant::now();
+    let domains = if args.no_cluster {
+        Vec::new()
+    } else {
+        cluster::domain_detection::detect_domains(&graph, 3)
+    };
+    tracing::info!("Domain detection took {:.2?}", domain_start.elapsed());
     if !domains.is_empty() {
         tracing::info!("{} domains detected", domains.len());
         for domain in &domains {
@@ -552,8 +585,9 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     cache.save(&cache_path)?;
 
     let graph_json_path = config.output_dir.join("graph.json");
-    graph.save_to_json(&graph_json_path)?;
-    tracing::info!("Graph saved to: {}", graph_json_path.display());
+    let save_start = Instant::now();
+    graph.save_to_json_with(&graph_json_path, args.pretty)?;
+    tracing::info!("Graph saved to: {} in {:.2?}", graph_json_path.display(), save_start.elapsed());
 
     // Step 6a: Persist cumulative LLM cost tracker
     if let Some(stats) = &llm_stats {
@@ -663,7 +697,6 @@ fn run_ast_parsing(
     root: &std::path::Path,
 ) -> (usize, usize, Vec<UnresolvedImport>) {
     let mut registry = ParserRegistry::new();
-    let ts_aliases = crate::parser::tsconfig_paths::load_tsconfig_paths(root);
     let mut symbols_added = 0usize;
     let mut edges_added = 0usize;
     let mut unresolved_imports: Vec<UnresolvedImport> = Vec::new();
@@ -693,7 +726,7 @@ fn run_ast_parsing(
             }
         };
 
-        if let Some(parse_result) = registry.parse(ext, &content, &file_id, ts_aliases.as_ref()) {
+        if let Some(parse_result) = registry.parse(ext, &content, &file_id) {
             // Rewrite source_file from file_id to real relative path on nodes
             for mut node in parse_result.nodes {
                 if node.source_file.as_deref() == Some(&file_id) {

@@ -63,46 +63,52 @@ pub fn cluster_graph(graph: &mut KnowledgeGraph) -> (usize, f64) {
 }
 
 /// Split communities that exceed the oversized threshold.
-/// Runs Leiden recursively on the subgraph of each oversized community,
+/// Runs Leiden on the subgraph of each oversized community (in parallel),
 /// with Louvain as fallback if Leiden doesn't split.
 fn split_oversized(graph: &KnowledgeGraph, communities: &mut CommunityMap) {
+    use rayon::prelude::*;
+
     let total_nodes = communities.len();
     let threshold = MIN_OVERSIZED_THRESHOLD.max((total_nodes as f64 * OVERSIZED_FRACTION) as usize);
 
-    // Group nodes by community
+    // Group nodes by community (sorted for determinism).
     let mut comm_nodes: HashMap<u32, Vec<String>> = HashMap::new();
     for (node_id, &comm_id) in communities.iter() {
         comm_nodes.entry(comm_id).or_default().push(node_id.clone());
     }
+    let mut oversized: Vec<(u32, Vec<String>)> = comm_nodes
+        .into_iter()
+        .filter(|(_, nodes)| nodes.len() > threshold)
+        .collect();
+    if oversized.is_empty() {
+        return;
+    }
+    oversized.sort_by_key(|(id, _)| *id);
+    for (_, nodes) in &mut oversized {
+        nodes.sort_unstable();
+    }
 
-    // Find the next available community ID
-    let mut next_comm_id = communities.values().copied().max().unwrap_or(0) + 1;
-
-    for nodes in comm_nodes.values() {
-        if nodes.len() <= threshold {
-            continue;
-        }
-
-        // Run Leiden on the subgraph (fallback to Louvain if no split).
-        let sub_result = leiden_subgraph(graph, nodes);
-        let sub_count = unique_community_count(&sub_result);
-
-        let sub_result = if sub_count <= 1 {
+    let splits: Vec<Option<CommunityMap>> = oversized
+        .par_iter()
+        .map(|(_, nodes)| {
+            let sub = leiden_subgraph(graph, nodes);
+            if unique_community_count(&sub) > 1 {
+                return Some(sub);
+            }
             // Leiden didn't split — try Louvain as fallback.
             let fallback = louvain_subgraph(graph, nodes);
-            let fb_count = unique_community_count(&fallback);
-            if fb_count <= 1 {
-                continue;
-            }
-            fallback
-        } else {
-            sub_result
-        };
+            (unique_community_count(&fallback) > 1).then_some(fallback)
+        })
+        .collect();
 
-        // Remap sub-communities to new global IDs
+    // Remap sub-communities to new global IDs, in a deterministic order.
+    let mut next_comm_id = communities.values().copied().max().unwrap_or(0) + 1;
+    for ((_, nodes), split) in oversized.iter().zip(splits) {
+        let Some(sub_result) = split else { continue };
         let mut sub_remap: HashMap<u32, u32> = HashMap::new();
-        for (node_id, sub_comm) in &sub_result {
-            let global_id = *sub_remap.entry(*sub_comm).or_insert_with(|| {
+        for node_id in nodes {
+            let sub_comm = sub_result[node_id];
+            let global_id = *sub_remap.entry(sub_comm).or_insert_with(|| {
                 let id = next_comm_id;
                 next_comm_id += 1;
                 id
@@ -121,109 +127,116 @@ fn split_oversized(graph: &KnowledgeGraph, communities: &mut CommunityMap) {
 /// community. Merges into the neighbor with the highest total weight. Communities
 /// with no external edges (fully isolated) are left untouched.
 ///
+/// Each round makes one pass over the edges (O(V + E)); merges made earlier in
+/// a round are followed through a redirect table so chains resolve correctly.
 /// Runs `renumber_communities()` at the end for deterministic ordering.
 fn merge_tiny_communities(graph: &KnowledgeGraph, communities: &mut CommunityMap) {
-    // Group nodes by community
-    let mut comm_nodes: HashMap<u32, Vec<String>> = HashMap::new();
-    for (node_id, &comm_id) in communities.iter() {
-        comm_nodes.entry(comm_id).or_default().push(node_id.clone());
-    }
+    use petgraph::visit::{EdgeRef, IntoEdgeReferences, NodeIndexable};
 
-    // Collect all edges with weights for neighbor-community lookups.
-    let edges = graph.edges();
+    let inner = graph.inner();
+    let mut ids: Vec<String> = communities.keys().cloned().collect();
+    ids.sort_unstable();
+    let mut pos = vec![usize::MAX; inner.node_bound()];
+    for (i, id) in ids.iter().enumerate() {
+        if let Some(idx) = graph.get_node_index(id) {
+            pos[idx.index()] = i;
+        }
+    }
+    let edges: Vec<(usize, usize, f64)> = inner
+        .edge_references()
+        .filter_map(|e| {
+            let a = pos[e.source().index()];
+            let b = pos[e.target().index()];
+            (a != usize::MAX && b != usize::MAX && a != b)
+                .then(|| (a, b, e.weight().confidence_score.max(0.1)))
+        })
+        .collect();
+
+    let mut comm: Vec<u32> = ids.iter().map(|id| communities[id]).collect();
+    let k = comm.iter().copied().max().map_or(0, |m| m as usize + 1);
 
     // Size cap: don't merge into a community that would exceed the oversized threshold.
-    let total_nodes = communities.len();
     let max_target_size =
-        MIN_OVERSIZED_THRESHOLD.max((total_nodes as f64 * OVERSIZED_FRACTION) as usize);
+        MIN_OVERSIZED_THRESHOLD.max((ids.len() as f64 * OVERSIZED_FRACTION) as usize);
 
-    // Process tiny communities — iterate until no more merges happen.
-    // A single pass suffices for most cases, but chained tiny merges
-    // (tiny A → tiny B → large C) may need a second pass.
+    fn resolve(redirect: &[u32], mut c: u32) -> u32 {
+        while redirect[c as usize] != c {
+            c = redirect[c as usize];
+        }
+        c
+    }
+
     for _round in 0..3 {
-        let mut merged_any = false;
-
-        // Rebuild comm_nodes each round (cheap relative to graph traversal).
-        comm_nodes.clear();
-        for (node_id, &comm_id) in communities.iter() {
-            comm_nodes.entry(comm_id).or_default().push(node_id.clone());
+        let mut size = vec![0usize; k];
+        for &c in &comm {
+            size[c as usize] += 1;
         }
 
-        // Track live sizes within this round (updated after each merge).
-        let mut live_sizes: HashMap<u32, usize> = comm_nodes
-            .iter()
-            .map(|(cid, nodes)| (*cid, nodes.len()))
-            .collect();
+        // Neighbor weights for tiny communities, one pass over all edges.
+        let mut neighbor_weights: HashMap<u32, HashMap<u32, f64>> = HashMap::new();
+        for &(a, b, w) in &edges {
+            let (ca, cb) = (comm[a], comm[b]);
+            if ca == cb {
+                continue;
+            }
+            if size[ca as usize] < MIN_MERGE_SIZE {
+                *neighbor_weights.entry(ca).or_default().entry(cb).or_insert(0.0) += w;
+            }
+            if size[cb as usize] < MIN_MERGE_SIZE {
+                *neighbor_weights.entry(cb).or_default().entry(ca).or_insert(0.0) += w;
+            }
+        }
 
-        // Identify tiny communities (sorted for determinism).
-        let mut tiny_comms: Vec<u32> = comm_nodes
-            .iter()
-            .filter(|(_, nodes)| nodes.len() < MIN_MERGE_SIZE)
-            .map(|(cid, _)| *cid)
-            .collect();
-        tiny_comms.sort();
+        let mut tiny: Vec<u32> = neighbor_weights.keys().copied().collect();
+        tiny.sort_unstable();
 
-        for tiny_id in &tiny_comms {
-            let tiny_nodes = match comm_nodes.get(tiny_id) {
-                Some(nodes) => nodes,
-                None => continue,
-            };
+        let mut redirect: Vec<u32> = (0..k as u32).collect();
+        let mut live = size.clone();
+        let mut merged_any = false;
 
-            // Skip if this community was already absorbed in this round.
-            if tiny_nodes.len() >= MIN_MERGE_SIZE {
+        for tiny_id in tiny {
+            let here = resolve(&redirect, tiny_id);
+            let tiny_size = live[here as usize];
+            // Skip if something already merged into it and it's no longer tiny.
+            if here != tiny_id || tiny_size >= MIN_MERGE_SIZE {
                 continue;
             }
 
-            let tiny_set: std::collections::HashSet<&str> =
-                tiny_nodes.iter().map(|s| s.as_str()).collect();
-
-            // Sum edge weights from tiny community nodes to each external community.
-            let mut neighbor_weights: HashMap<u32, f64> = HashMap::new();
-            for (src, tgt, edge) in &edges {
-                let w = edge.confidence_score.max(0.1);
-
-                if tiny_set.contains(src) {
-                    let tgt_comm = communities.get(*tgt).copied().unwrap_or(*tiny_id);
-                    if tgt_comm != *tiny_id {
-                        *neighbor_weights.entry(tgt_comm).or_insert(0.0) += w;
-                    }
-                }
-                if tiny_set.contains(tgt) {
-                    let src_comm = communities.get(*src).copied().unwrap_or(*tiny_id);
-                    if src_comm != *tiny_id {
-                        *neighbor_weights.entry(src_comm).or_insert(0.0) += w;
-                    }
+            let mut totals: HashMap<u32, f64> = HashMap::new();
+            for (&nb, &w) in &neighbor_weights[&tiny_id] {
+                let target = resolve(&redirect, nb);
+                if target != here {
+                    *totals.entry(target).or_insert(0.0) += w;
                 }
             }
 
-            // Find the best neighbor that won't become oversized after absorbing.
-            let tiny_size = tiny_nodes.len();
-            let best = neighbor_weights
-                .iter()
-                .filter(|&(&cid, _)| {
-                    let target_size = live_sizes.get(&cid).copied().unwrap_or(0);
-                    target_size + tiny_size <= max_target_size
-                })
-                .max_by(|a, b| a.1.partial_cmp(b.1).unwrap().then_with(|| a.0.cmp(b.0)));
+            // Best neighbor that won't become oversized after absorbing.
+            let best = totals
+                .into_iter()
+                .filter(|&(cid, _)| live[cid as usize] + tiny_size <= max_target_size)
+                .max_by(|a, b| a.1.total_cmp(&b.1).then_with(|| b.0.cmp(&a.0)));
 
-            if let Some((&best_comm, _)) = best {
-                // Merge: reassign all tiny nodes to the best neighbor community.
-                for node_id in tiny_nodes {
-                    communities.insert(node_id.clone(), best_comm);
-                }
-                // Update live sizes so subsequent merges see the new size.
-                *live_sizes.entry(best_comm).or_insert(0) += tiny_size;
-                live_sizes.remove(tiny_id);
+            if let Some((best_comm, _)) = best {
+                redirect[here as usize] = best_comm;
+                live[best_comm as usize] += tiny_size;
+                live[here as usize] = 0;
                 merged_any = true;
             }
-            // If no suitable neighbor (all oversized or no external edges), leave as-is.
         }
 
         if !merged_any {
             break;
         }
+        for c in comm.iter_mut() {
+            *c = resolve(&redirect, *c);
+        }
     }
 
+    for (id, c) in ids.iter().zip(&comm) {
+        if let Some(v) = communities.get_mut(id) {
+            *v = *c;
+        }
+    }
     renumber_communities(communities);
 }
 

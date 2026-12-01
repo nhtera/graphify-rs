@@ -3,9 +3,10 @@
 //! Combines direct edge lookup, shortest path, and common neighbor analysis
 //! to answer "how are these two things related?"
 
-use super::query_path::find_shortest_path;
-use super::query_search::resolve_node;
+use super::query_path::shortest_path_between;
+use super::query_resolve::{resolve_one, Ambiguous, NodeLookup};
 use crate::graph::KnowledgeGraph;
+use petgraph::stable_graph::NodeIndex;
 use petgraph::Direction;
 use std::collections::HashSet;
 
@@ -39,9 +40,24 @@ pub struct WhyResult {
 }
 
 /// Analyze the relationship between two nodes.
-pub fn explain_why(graph: &KnowledgeGraph, from: &str, to: &str) -> Option<WhyResult> {
-    let from_idx = resolve_node(graph, from)?;
-    let to_idx = resolve_node(graph, to)?;
+/// Errors with `Ambiguous` when either endpoint matches several nodes.
+pub fn explain_why(
+    graph: &KnowledgeGraph,
+    lookup: &NodeLookup,
+    from: &str,
+    to: &str,
+    file: Option<&str>,
+) -> Result<Option<WhyResult>, Ambiguous> {
+    let (Some(from_idx), Some(to_idx)) = (
+        resolve_one(graph, lookup, from, file)?,
+        resolve_one(graph, lookup, to, file)?,
+    ) else {
+        return Ok(None);
+    };
+    Ok(why_between(graph, from_idx, to_idx))
+}
+
+fn why_between(graph: &KnowledgeGraph, from_idx: NodeIndex, to_idx: NodeIndex) -> Option<WhyResult> {
 
     let inner = graph.inner();
     let from_node = inner.node_weight(from_idx)?;
@@ -83,9 +99,7 @@ pub fn explain_why(graph: &KnowledgeGraph, from: &str, to: &str) -> Option<WhyRe
 
     // Shortest path (only useful if no direct edge).
     let path = if direct_edges.is_empty() {
-        let from_id = from_node.id.clone();
-        let to_id = to_node.id.clone();
-        find_shortest_path(graph, &from_id, &to_id).map(|pr| {
+        shortest_path_between(graph, from_idx, to_idx).map(|pr| {
             let intermediaries: Vec<String> = pr
                 .nodes
                 .iter()

@@ -29,7 +29,7 @@ fn make_node(id: &str, source_file: &str, community: Option<u32>) -> Node {
 fn test_rust_parsing_produces_nodes() {
     let mut reg = ParserRegistry::new();
     let source = b"fn main() { println!(\"hello\"); }";
-    let result = reg.parse("rs", source, "main_rs", None).unwrap();
+    let result = reg.parse("rs", source, "main_rs").unwrap();
     assert!(
         !result.nodes.is_empty(),
         "Rust parsing should produce at least 1 node"
@@ -40,7 +40,7 @@ fn test_rust_parsing_produces_nodes() {
 fn test_python_parsing_produces_nodes() {
     let mut reg = ParserRegistry::new();
     let source = b"def hello():\n    print('world')\n\nclass Foo:\n    pass\n";
-    let result = reg.parse("py", source, "hello_py", None).unwrap();
+    let result = reg.parse("py", source, "hello_py").unwrap();
     assert!(
         !result.nodes.is_empty(),
         "Python parsing should produce at least 1 node"
@@ -51,7 +51,7 @@ fn test_python_parsing_produces_nodes() {
 fn test_typescript_parsing_produces_nodes() {
     let mut reg = ParserRegistry::new();
     let source = b"function greet(name: string): void { console.log(name); }";
-    let result = reg.parse("ts", source, "greet_ts", None).unwrap();
+    let result = reg.parse("ts", source, "greet_ts").unwrap();
     assert!(
         !result.nodes.is_empty(),
         "TypeScript parsing should produce at least 1 node"
@@ -64,15 +64,15 @@ fn test_multiple_languages_in_one_graph() {
 
     // Parse Rust
     let rs_src = b"pub fn compute() -> i32 { 42 }";
-    let rs_result = reg.parse("rs", rs_src, "compute_rs", None).unwrap();
+    let rs_result = reg.parse("rs", rs_src, "compute_rs").unwrap();
 
     // Parse Python
     let py_src = b"def process():\n    return compute()\n";
-    let py_result = reg.parse("py", py_src, "process_py", None).unwrap();
+    let py_result = reg.parse("py", py_src, "process_py").unwrap();
 
     // Parse TypeScript
     let ts_src = b"export function render(): void { console.log('done'); }";
-    let ts_result = reg.parse("ts", ts_src, "render_ts", None).unwrap();
+    let ts_result = reg.parse("ts", ts_src, "render_ts").unwrap();
 
     // Build combined graph
     let mut g = KnowledgeGraph::new();

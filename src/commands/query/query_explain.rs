@@ -1,7 +1,8 @@
 //! Explain command — full node details + incident edges grouped by relation type.
 
-use super::query_search::resolve_node;
+use super::query_resolve::{resolve_nodes, resolve_one, Ambiguous, NodeLookup, Resolution};
 use crate::graph::KnowledgeGraph;
+use petgraph::stable_graph::NodeIndex;
 use petgraph::Direction;
 use std::collections::BTreeMap;
 
@@ -30,8 +31,35 @@ pub struct EdgeEntry {
 }
 
 /// Explain a node by label or ID — returns full details + all incident edges.
-pub fn explain_node(graph: &KnowledgeGraph, name: &str) -> Option<NodeExplanation> {
-    let idx = resolve_node(graph, name)?;
+/// Errors with `Ambiguous` when the name matches several nodes.
+pub fn explain_node(
+    graph: &KnowledgeGraph,
+    lookup: &NodeLookup,
+    name: &str,
+    file: Option<&str>,
+) -> Result<Option<NodeExplanation>, Ambiguous> {
+    Ok(resolve_one(graph, lookup, name, file)?.and_then(|idx| explain_index(graph, idx)))
+}
+
+/// Explain every node matching `name` (used by `explain --all`).
+pub fn explain_all(
+    graph: &KnowledgeGraph,
+    lookup: &NodeLookup,
+    name: &str,
+    file: Option<&str>,
+) -> Vec<NodeExplanation> {
+    match resolve_nodes(graph, lookup, name, file) {
+        Resolution::Unique(i) => vec![i],
+        Resolution::Ambiguous(v) => v,
+        Resolution::NotFound => vec![],
+    }
+    .into_iter()
+    .filter_map(|i| explain_index(graph, i))
+    .collect()
+}
+
+/// Explain a specific node by index.
+pub fn explain_index(graph: &KnowledgeGraph, idx: NodeIndex) -> Option<NodeExplanation> {
     let node = graph.inner().node_weight(idx)?;
 
     let inner = graph.inner();

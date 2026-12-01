@@ -3,7 +3,8 @@
 use clap::{Parser, Subcommand};
 
 use crate::commands::{
-    add::AddArgs, bench::BenchArgs, build::BuildArgs, export::ExportArgs, hooks::HooksArgs,
+    add::AddArgs, bench::BenchArgs, build::BuildArgs, eval::EvalArgs, export::ExportArgs,
+    hooks::HooksArgs,
     install::InstallArgs, lint::LintArgs, query::QueryArgs, report::ReportArgs,
     save_result::SaveResultArgs, serve::ServeArgs, spec::SpecArgs, uninstall::UninstallArgs,
     validate::ValidateArgs, watch::WatchArgs,
@@ -53,4 +54,6 @@ pub enum Commands {
     Validate(ValidateArgs),
     /// Save a Q&A result to graph memory (feedback loop)
     SaveResult(SaveResultArgs),
+    /// Measure call/import edge precision and recall against a reference
+    Eval(EvalArgs),
 }

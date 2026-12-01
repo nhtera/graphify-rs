@@ -7,6 +7,7 @@
 use crate::commands::query::query_explain::{explain_node, format_explanation};
 use crate::commands::query::query_format::format_results;
 use crate::commands::query::query_path::find_shortest_path;
+use crate::commands::query::query_resolve::{resolve_one, Ambiguous, NodeLookup};
 use crate::commands::query::query_search::search_nodes;
 use crate::commands::query::query_traversal::{community_lookup, traverse, TraversalMode};
 use crate::graph::KnowledgeGraph;
@@ -51,14 +52,18 @@ pub struct QueryGraphRequest {
 
 #[derive(serde::Deserialize, schemars::JsonSchema)]
 pub struct GetNodeRequest {
-    /// Node ID or label to look up
+    /// Node ID, label, `file::name`, `file::Type.method` or `file:line`
     id: String,
+    /// Only consider nodes whose source file contains this substring
+    file: Option<String>,
 }
 
 #[derive(serde::Deserialize, schemars::JsonSchema)]
 pub struct GetNeighborsRequest {
-    /// Node ID or label
+    /// Node ID, label, `file::name`, `file::Type.method` or `file:line`
     id: String,
+    /// Only consider nodes whose source file contains this substring
+    file: Option<String>,
     /// Filter by edge relation type (e.g. "calls", "imports"). All if omitted.
     relation_filter: Option<String>,
 }
@@ -85,6 +90,8 @@ pub struct ShortestPathRequest {
     from: String,
     /// Target node ID or label
     to: String,
+    /// Only consider nodes whose source file contains this substring
+    file: Option<String>,
 }
 
 #[derive(serde::Deserialize, schemars::JsonSchema)]
@@ -105,14 +112,18 @@ fn default_min_size() -> usize { 1 }
 
 pub struct GraphifyServer {
     graph: Arc<KnowledgeGraph>,
+    /// Label index, built once at server start.
+    lookup: Arc<NodeLookup>,
     tool_router: ToolRouter<Self>,
 }
 
 #[tool_router]
 impl GraphifyServer {
     pub fn new(graph: Arc<KnowledgeGraph>) -> Self {
+        let lookup = Arc::new(NodeLookup::new(&graph));
         Self {
             graph,
+            lookup,
             tool_router: Self::tool_router(),
         }
     }
@@ -146,9 +157,10 @@ impl GraphifyServer {
         if req.id.is_empty() {
             return "Missing required parameter: id".to_string();
         }
-        match explain_node(&self.graph, &req.id) {
-            Some(explanation) => format_explanation(&explanation),
-            None => format!("Node '{}' not found.", req.id),
+        match explain_node(&self.graph, &self.lookup, &req.id, req.file.as_deref()) {
+            Ok(Some(explanation)) => format_explanation(&explanation),
+            Ok(None) => format!("Node '{}' not found.", req.id),
+            Err(amb) => ambiguous_json(&amb),
         }
     }
 
@@ -164,7 +176,12 @@ impl GraphifyServer {
         }
         let relation_filter = req.relation_filter.map(|s| s.to_lowercase());
 
-        let neighbors = self.graph.neighbors_with_edges(&req.id);
+        let node_id = match resolve_one(&self.graph, &self.lookup, &req.id, req.file.as_deref()) {
+            Ok(Some(idx)) => self.graph.node_id(idx).unwrap_or(&req.id).to_string(),
+            Ok(None) => return format!("No neighbors found for '{}' (node may not exist).", req.id),
+            Err(amb) => return ambiguous_json(&amb),
+        };
+        let neighbors = self.graph.neighbors_with_edges(&node_id);
         if neighbors.is_empty() {
             return format!("No neighbors found for '{}' (node may not exist).", req.id);
         }
@@ -257,7 +274,11 @@ impl GraphifyServer {
         if req.from.is_empty() || req.to.is_empty() {
             return "Missing required parameters: from, to".to_string();
         }
-        match find_shortest_path(&self.graph, &req.from, &req.to) {
+        let found = match find_shortest_path(&self.graph, &self.lookup, &req.from, &req.to, req.file.as_deref()) {
+            Ok(found) => found,
+            Err(amb) => return ambiguous_json(&amb),
+        };
+        match found {
             Some(path) => {
                 let mut lines = vec![format!("Path: {} → {} ({} hops)", req.from, req.to, path.edges.len())];
                 for (i, node_id) in path.nodes.iter().enumerate() {
@@ -315,6 +336,17 @@ impl ServerHandler for GraphifyServer {
             ..Default::default()
         }
     }
+}
+
+/// Structured response for an ambiguous name: message plus candidate list.
+fn ambiguous_json(amb: &Ambiguous) -> String {
+    serde_json::json!({
+        "error": "ambiguous",
+        "message": amb.message(),
+        "total_candidates": amb.candidates.len(),
+        "candidates": amb.listed(),
+    })
+    .to_string()
 }
 
 /// Convert EdgeKind to its serde snake_case string (matching JSON output).
@@ -402,5 +434,32 @@ mod tests {
             max_depth: Some(6),
         })).await;
         assert!(result.contains("main_rs"));
+    }
+
+    #[tokio::test]
+    async fn test_get_node_ambiguous_returns_candidates() {
+        let mut g = KnowledgeGraph::new();
+        for (id, file) in [("a_dup", "a.rs"), ("b_dup", "b.rs")] {
+            g.add_node(Node {
+                id: id.to_string(),
+                label: "dup".to_string(),
+                kind: NodeKind::Code,
+                source_file: Some(file.to_string()),
+                source_location: Some("L3".to_string()),
+                metadata: Default::default(),
+                community: None,
+            });
+        }
+        let server = GraphifyServer::new(Arc::new(g));
+        let result = server
+            .get_node(Parameters(GetNodeRequest { id: "dup".into(), file: None }))
+            .await;
+        let v: serde_json::Value = serde_json::from_str(&result).unwrap();
+        assert_eq!(v["candidates"].as_array().unwrap().len(), 2);
+        assert_eq!(v["candidates"][0]["line"], 3);
+        let one = server
+            .get_node(Parameters(GetNodeRequest { id: "dup".into(), file: Some("b.rs".into()) }))
+            .await;
+        assert!(one.contains("b_dup"));
     }
 }

@@ -400,3 +400,73 @@ fn test_query_explain_with_incoming() {
 }
 
 use predicates;
+
+// --- Ambiguous name resolution (issue #4) ---
+
+/// Build a real graph from a project that defines `sync_pod` in two files.
+fn build_ambiguous_project() -> (TempDir, std::path::PathBuf) {
+    let dir = TempDir::new().unwrap();
+    let project = dir.path().join("project");
+    let out = dir.path().join("out");
+    std::fs::create_dir_all(project.join("src")).unwrap();
+    std::fs::write(project.join("a.py"), "def sync_pod():\n    return 1\n").unwrap();
+    std::fs::write(
+        project.join("src/b.py"),
+        "def sync_pod():\n    return 2\n\n\nclass Kubelet:\n    def run(self):\n        return 3\n",
+    )
+    .unwrap();
+    assert_cmd::Command::cargo_bin(common::bin_name())
+        .unwrap()
+        .args([
+            "build",
+            project.to_str().unwrap(),
+            "-o",
+            out.to_str().unwrap(),
+            "--no-viz",
+            "--force",
+        ])
+        .assert()
+        .success();
+    (dir, out)
+}
+
+fn explain(out: &std::path::Path, args: &[&str]) -> assert_cmd::assert::Assert {
+    let mut a = vec!["query", "explain"];
+    a.extend_from_slice(args);
+    a.extend_from_slice(&["--graph-dir", out.to_str().unwrap()]);
+    assert_cmd::Command::cargo_bin(common::bin_name())
+        .unwrap()
+        .args(a)
+        .assert()
+}
+
+#[test]
+fn test_query_explain_ambiguous_lists_candidates() {
+    let (_dir, out) = build_ambiguous_project();
+    let assert = explain(&out, &["sync_pod"]).failure();
+    let stderr = String::from_utf8_lossy(&assert.get_output().stderr).to_string();
+    assert!(stderr.contains("ambiguous"), "stderr: {stderr}");
+    assert!(stderr.contains("a.py:1"), "stderr: {stderr}");
+    assert!(stderr.contains("src/b.py:1"), "stderr: {stderr}");
+}
+
+#[test]
+fn test_query_explain_file_qualified_succeeds() {
+    let (_dir, out) = build_ambiguous_project();
+    let assert = explain(&out, &["src/b.py::sync_pod"]).success();
+    let stdout = String::from_utf8_lossy(&assert.get_output().stdout).to_string();
+    assert!(stdout.contains("src/b.py"), "stdout: {stdout}");
+    assert!(!stdout.contains("File:     a.py"), "stdout: {stdout}");
+
+    explain(&out, &["b.py::Kubelet.run"]).success();
+    explain(&out, &["src/b.py:6"]).success();
+    explain(&out, &["sync_pod", "--file", "src/"]).success();
+}
+
+#[test]
+fn test_query_explain_all_flag() {
+    let (_dir, out) = build_ambiguous_project();
+    let assert = explain(&out, &["sync_pod", "--all"]).success();
+    let stdout = String::from_utf8_lossy(&assert.get_output().stdout).to_string();
+    assert_eq!(stdout.matches("=== sync_pod ===").count(), 2, "stdout: {stdout}");
+}

@@ -4,19 +4,24 @@
 //! - `query search <QUESTION>` — keyword search + BFS/DFS traversal (default)
 //! - `query path <FROM> <TO>` — shortest path between two nodes
 //! - `query explain <LABEL>` — full node details + incident edges
+//!
+//! Names may be an ID, a label, `file::name`, `file::Type.method` or `file:line`;
+//! ambiguous names list candidates and fail (see `query_resolve`).
 
 pub mod query_explain;
 pub mod query_format;
 pub mod query_inspect;
 pub mod query_path;
+pub mod query_resolve;
 pub mod query_search;
 pub mod query_traversal;
 pub mod query_why;
 
 use crate::graph::KnowledgeGraph;
-use query_explain::{explain_node, format_explanation};
+use query_explain::{explain_all, explain_node, format_explanation};
 use query_format::{format_results, save_query_memory};
 use query_path::find_shortest_path;
+use query_resolve::NodeLookup;
 use query_search::search_nodes;
 use query_traversal::{community_lookup, traverse, TraversalMode};
 use query_why::{explain_why, format_why};
@@ -67,10 +72,10 @@ pub struct SearchArgs {
 
 #[derive(clap::Args, Debug)]
 pub struct PathArgs {
-    /// Source node (ID or label)
+    /// Source node (ID, label, file::name, file::Type.method or file:line)
     pub from: String,
 
-    /// Target node (ID or label)
+    /// Target node (ID, label, file::name, file::Type.method or file:line)
     pub to: String,
 
     /// Graph data directory
@@ -80,11 +85,15 @@ pub struct PathArgs {
     /// Verbose output
     #[arg(short, long)]
     pub verbose: bool,
+
+    /// Only consider nodes whose source file contains this substring
+    #[arg(long)]
+    pub file: Option<String>,
 }
 
 #[derive(clap::Args, Debug)]
 pub struct ExplainArgs {
-    /// Node to explain (ID or label)
+    /// Node to explain (ID, label, file::name, file::Type.method or file:line)
     pub label: String,
 
     /// Graph data directory
@@ -94,14 +103,22 @@ pub struct ExplainArgs {
     /// Verbose output
     #[arg(short, long)]
     pub verbose: bool,
+
+    /// Only consider nodes whose source file contains this substring
+    #[arg(long)]
+    pub file: Option<String>,
+
+    /// Explain every matching node instead of failing on ambiguity
+    #[arg(long)]
+    pub all: bool,
 }
 
 #[derive(clap::Args, Debug)]
 pub struct WhyArgs {
-    /// First node (ID or label)
+    /// First node (ID, label, file::name, file::Type.method or file:line)
     pub from: String,
 
-    /// Second node (ID or label)
+    /// Second node (ID, label, file::name, file::Type.method or file:line)
     pub to: String,
 
     /// Graph data directory
@@ -111,11 +128,15 @@ pub struct WhyArgs {
     /// Verbose output
     #[arg(short, long)]
     pub verbose: bool,
+
+    /// Only consider nodes whose source file contains this substring
+    #[arg(long)]
+    pub file: Option<String>,
 }
 
 #[derive(clap::Args, Debug)]
 pub struct InspectArgs {
-    /// Node to inspect (ID or label)
+    /// Node to inspect (ID, label, file::name, file::Type.method or file:line)
     pub label: String,
 
     /// Graph data directory
@@ -129,6 +150,10 @@ pub struct InspectArgs {
     /// Verbose output
     #[arg(short, long)]
     pub verbose: bool,
+
+    /// Only consider nodes whose source file contains this substring
+    #[arg(long)]
+    pub file: Option<String>,
 }
 
 pub async fn run(args: QueryArgs) -> anyhow::Result<()> {
@@ -213,7 +238,8 @@ async fn run_path(args: PathArgs) -> anyhow::Result<()> {
 
     let graph = KnowledgeGraph::load_from_json(&graph_json)?;
 
-    match find_shortest_path(&graph, &args.from, &args.to) {
+    let lookup = NodeLookup::new(&graph);
+    match find_shortest_path(&graph, &lookup, &args.from, &args.to, args.file.as_deref())? {
         Some(path) => {
             println!("Path: {} → {} ({} hops)\n", args.from, args.to, path.edges.len());
             for (i, node_id) in path.nodes.iter().enumerate() {
@@ -257,7 +283,19 @@ async fn run_explain(args: ExplainArgs) -> anyhow::Result<()> {
 
     let graph = KnowledgeGraph::load_from_json(&graph_json)?;
 
-    match explain_node(&graph, &args.label) {
+    let lookup = NodeLookup::new(&graph);
+    let file = args.file.as_deref();
+    if args.all {
+        let all = explain_all(&graph, &lookup, &args.label, file);
+        if all.is_empty() {
+            println!("Node '{}' not found in the graph.", args.label);
+        }
+        let blocks: Vec<String> = all.iter().map(format_explanation).collect();
+        println!("{}", blocks.join("\n\n"));
+        return Ok(());
+    }
+
+    match explain_node(&graph, &lookup, &args.label, file)? {
         Some(explanation) => {
             println!("{}", format_explanation(&explanation));
         }
@@ -280,7 +318,8 @@ async fn run_why(args: WhyArgs) -> anyhow::Result<()> {
 
     let graph = KnowledgeGraph::load_from_json(&graph_json)?;
 
-    match explain_why(&graph, &args.from, &args.to) {
+    let lookup = NodeLookup::new(&graph);
+    match explain_why(&graph, &lookup, &args.from, &args.to, args.file.as_deref())? {
         Some(result) => {
             println!("{}", format_why(&result));
         }
@@ -306,7 +345,8 @@ async fn run_inspect(args: InspectArgs) -> anyhow::Result<()> {
 
     let graph = KnowledgeGraph::load_from_json(&graph_json)?;
 
-    match query_inspect::inspect_node(&graph, &args.label) {
+    let lookup = NodeLookup::new(&graph);
+    match query_inspect::inspect_node(&graph, &lookup, &args.label, args.file.as_deref())? {
         Some(result) => {
             let output = match args.format.as_str() {
                 "json" => query_inspect::format_inspect_json(&result),

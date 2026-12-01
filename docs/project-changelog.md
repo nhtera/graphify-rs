@@ -1,5 +1,48 @@
 # Project Changelog - graphify-rs
 
+## [Unreleased] - 2026-12-02 — Correctness and performance on large repos (issues #1–#6)
+
+### Fixed
+- **#1 Label merge corrupted AST nodes** (`src/graph/mod.rs`): `semantic_merge_dedup` now only
+  merges LLM concept nodes (have `source_file`, no `source_location`, not a file node). AST
+  symbols and file nodes (`DataField`/`DateField`, `x.py`/`x.js`) are never merged. Candidates
+  are bucketed by exact normalized label; fuzzy (Levenshtein) matching only runs on labels of
+  10+ characters in bounded buckets, and edge redirection touches only incident edges.
+  ERPNext: 1,816 wrong merges → 0; merge step 128 s → <1 ms. New `build --no-merge`.
+- **#2 Clustering dominated build time** (`src/cluster/`): Leiden/Louvain rewritten as real
+  multilevel algorithms (local moving with dense scratch buffers, connectivity refinement,
+  aggregation into super-nodes). `merge_tiny_communities` is one edge pass per round instead of
+  one per tiny community; oversized splits run in parallel; domain detection uses an inverted
+  index instead of comparing every bridge pair. ERPNext clustering ~37 s → 0.16 s with higher
+  modularity on the same graph (0.653 → 0.785). New `build --no-cluster`.
+- **#3 Slow graph.json save** (`src/graph/mod.rs`): buffered (1 MiB) compact JSON, written to
+  `graph.json.tmp` then renamed. ERPNext save ~27 s → 44 ms, file 16% smaller. `build --pretty`
+  restores indented output. Existing files load unchanged.
+- **#4 Ambiguous names in queries** (`src/commands/query/query_resolve.rs`): `explain`, `path`,
+  `why`, `inspect` and the MCP tools list candidates (exit non-zero / JSON `candidates`)
+  instead of silently picking the first match. Accepts `file::name`, `file::Type.method`,
+  `file:line`, `--file <substr>`, and `explain --all`. Name lookup uses a prebuilt index.
+- **#6 TS/JS imports not resolved** (`src/parser/module_resolution.rs`): specifiers are kept raw
+  and resolved after parsing — relative paths (with `.js`→`.ts` mapping and `index.*`),
+  tsconfig/jsconfig `paths`/`baseUrl` (JSONC, `extends`), and workspace packages. Bare packages
+  (`react`, `fs`, `vscode`) never match repo files. `export … from`, dynamic `import()` and
+  `require()` are now extracted. VS Code: relative-import recall 0.00004 → 0.989, precision of
+  EXTRACTED import edges 0.003 → 1.0. Bare-filename-stem import matches in other languages are
+  now INFERRED (0.6) instead of EXTRACTED.
+- Call resolution no longer matches callees across unrelated languages (a Python call can't
+  resolve to a Go function of the same name).
+
+### Added
+- **#5 `graphify-rs eval`** (`src/commands/eval/`): precision/recall/F1 of `calls` and
+  `imports_from` edges against a hand-written expected-edges JSON or a SCIP index, with
+  breakdowns by confidence, language and same-/cross-file, top FP/FN names, `--sample`,
+  `--json`, and a `--baseline`/`--max-drop` regression gate. CI fixture in
+  `tests/fixtures/eval_project/`. See `docs/eval.md`.
+
+### Removed
+- `src/parser/tsconfig_paths.rs` (superseded by `module_resolution.rs`);
+  `ParserRegistry::parse` no longer takes an alias map.
+
 ## [1.3.1] - 2026-04-11 — Neo4j Push CLI, Cost Tracker, Auto-Diff, Budget Alignment
 
 ### Added

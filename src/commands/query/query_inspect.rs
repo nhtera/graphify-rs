@@ -2,6 +2,7 @@
 //! top connections, and multiple output formats (tree, json, table).
 
 use super::query_explain::{explain_node, EdgeEntry, NodeExplanation};
+use super::query_resolve::{Ambiguous, NodeLookup};
 use crate::graph::KnowledgeGraph;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -51,8 +52,17 @@ pub struct EdgeSummary {
 }
 
 /// Inspect a node — returns enriched result with stats and formatted data.
-pub fn inspect_node(graph: &KnowledgeGraph, label: &str) -> Option<InspectResult> {
-    let explanation = explain_node(graph, label)?;
+/// Errors with `Ambiguous` when the name matches several nodes.
+pub fn inspect_node(
+    graph: &KnowledgeGraph,
+    lookup: &NodeLookup,
+    label: &str,
+    file: Option<&str>,
+) -> Result<Option<InspectResult>, Ambiguous> {
+    Ok(explain_node(graph, lookup, label, file)?.map(|e| inspect_explanation(graph, e)))
+}
+
+fn inspect_explanation(graph: &KnowledgeGraph, explanation: NodeExplanation) -> InspectResult {
 
     let community_label = explanation
         .community
@@ -117,7 +127,7 @@ pub fn inspect_node(graph: &KnowledgeGraph, label: &str) -> Option<InspectResult
         })
         .collect();
 
-    Some(InspectResult {
+    InspectResult {
         id: explanation.id,
         label: explanation.label,
         kind: explanation.kind,
@@ -131,7 +141,7 @@ pub fn inspect_node(graph: &KnowledgeGraph, label: &str) -> Option<InspectResult
         top_connections,
         outgoing,
         incoming,
-    })
+    }
 }
 
 fn calculate_confidence_stats(edges: &[(&str, &EdgeEntry)]) -> ConfidenceStats {
