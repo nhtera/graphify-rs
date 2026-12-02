@@ -104,6 +104,7 @@ graphify-rs --help
 | `spec` | Ingest graph into a declarative wiki structure |
 | `lint` | Check graph health and find inconsistencies |
 | `export` | Export graph to various formats |
+| `eval` | Measure precision/recall of call and import edges |
 
 ### Build Command
 
@@ -116,6 +117,11 @@ Options:
       --update           Incremental mode (changed files only)
       --mode <MODE>      Extraction mode: normal | deep [default: normal]
       --no-viz           Skip HTML visualization
+      --no-cluster       Skip community + domain detection (faster; calls,
+                         imports and `query explain` don't need communities)
+      --no-merge         Skip semantic label merging of LLM concept nodes
+                         (AST symbols and files are never merged)
+      --pretty           Write graph.json pretty-printed (default: compact)
   -v, --verbose          Verbose output
 ```
 
@@ -136,6 +142,8 @@ Options:
 graphify-rs query search <QUESTION> [OPTIONS]
 graphify-rs query path <FROM> <TO> [OPTIONS]
 graphify-rs query explain <LABEL> [OPTIONS]
+graphify-rs query why <FROM> <TO> [OPTIONS]
+graphify-rs query inspect <LABEL> [OPTIONS]
 
 Subcommands:
   search    Search the graph with a natural language query
@@ -147,9 +155,29 @@ Search Options:
       --dfs              Use DFS traversal instead of BFS
       --budget <N>       Max token budget [default: 2000]
 
-Path/Explain Options:
+Path/Explain/Why/Inspect Options:
   -g, --graph-dir <DIR>  Graph data directory [default: ./graphify-out]
+      --file <SUBSTR>    Only consider nodes whose source file contains SUBSTR
+      --from-file <SUBSTR>  (path, why) File filter for the first node only
+      --to-file <SUBSTR>    (path, why) File filter for the second node only
+      --all              (explain) Explain every match instead of failing
+
+Names may be a node ID, a label, `Type.method`, `path/file.go::name`,
+`file.go::Type.method`, `file.rs::Type::method` or `file.go:876`. A name
+that fits none of the structured forms is looked up as a plain label
+(`host:8080`). `file:line` gives the nearest symbol at or before the line in
+each matching file. An ambiguous name exits non-zero and lists the
+candidates (label — file:line — kind — degree).
 ```
+
+### Eval Command
+
+```bash
+graphify-rs eval (--expected expected.json | --scip index.scip) [OPTIONS]
+```
+
+Measures precision/recall of `calls` and `imports_from` edges against a
+hand-written expected-edges file or a SCIP index. See [docs/eval.md](docs/eval.md).
 
 ### Export Command
 
@@ -162,6 +190,9 @@ Options:
   -o, --output <PATH>    Output path
       --neo4j-url <URL>  Neo4j bolt URL for direct push
 ```
+
+`export -f json` writes indented (pretty) JSON. The `graph.json` data file that
+`build`, `add`, `watch` and `lint --fix` write is compact unless `build --pretty`.
 
 ## Worked Examples
 

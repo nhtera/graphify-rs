@@ -10,6 +10,7 @@ pub mod build;
 pub mod build_discovery;
 pub mod build_llm_extraction;
 pub mod build_progress;
+pub mod eval;
 pub mod export;
 pub mod hooks;
 pub mod install;

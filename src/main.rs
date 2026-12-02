@@ -38,5 +38,6 @@ async fn main() -> anyhow::Result<()> {
         Commands::Bench(args) => graphify_rs::commands::bench::run(args).await,
         Commands::Validate(args) => graphify_rs::commands::validate::run(args).await,
         Commands::SaveResult(args) => graphify_rs::commands::save_result::run(args).await,
+        Commands::Eval(args) => graphify_rs::commands::eval::run(args).await,
     }
 }

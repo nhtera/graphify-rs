@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Kind of node in the knowledge graph.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NodeKind {
     Code,
@@ -36,6 +36,15 @@ impl Confidence {
             Confidence::Extracted => 1.0,
             Confidence::Inferred => 0.7,
             Confidence::Ambiguous => 0.2,
+        }
+    }
+
+    /// The serialized name (`EXTRACTED`, `INFERRED`, `AMBIGUOUS`).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Confidence::Extracted => "EXTRACTED",
+            Confidence::Inferred => "INFERRED",
+            Confidence::Ambiguous => "AMBIGUOUS",
         }
     }
 }
@@ -110,6 +119,12 @@ pub struct Edge {
 /// Default weight for edges (used by serde deserialization of old JSON).
 fn default_weight() -> f64 {
     1.0
+}
+
+/// Node ID of the file node for a repo-relative path (`src/a.ts` ->
+/// `src_a_ts`). Every place that creates or looks up file nodes uses this.
+pub fn file_node_id(rel_path: &str) -> String {
+    rel_path.replace(['/', '\\', '.'], "_").to_lowercase()
 }
 
 /// Generate a deterministic, content-addressable node ID from parts.

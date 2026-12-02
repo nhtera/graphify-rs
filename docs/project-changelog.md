@@ -1,5 +1,76 @@
 # Project Changelog - graphify-rs
 
+## [Unreleased] - 2026-12-02 — Correctness and performance on large repos (issues #1–#6)
+
+### Fixed
+- **#1 Label merge corrupted AST nodes** (`src/graph/mod.rs`): `semantic_merge_dedup` now only
+  merges LLM concept nodes (have `source_file`, no `source_location`, not a file node). AST
+  symbols and file nodes (`DataField`/`DateField`, `x.py`/`x.js`) are never merged. Candidates
+  are bucketed by exact normalized label; fuzzy (Levenshtein) matching only runs on labels of
+  10+ characters in bounded buckets, and edge redirection touches only incident edges.
+  ERPNext: 1,816 wrong merges → 0; merge step 128 s → <1 ms. New `build --no-merge`.
+- **#2 Clustering dominated build time** (`src/cluster/`): Leiden/Louvain rewritten as real
+  multilevel algorithms (local moving with dense scratch buffers, connectivity refinement,
+  aggregation into super-nodes). `merge_tiny_communities` is one edge pass per round instead of
+  one per tiny community; oversized splits run in parallel; domain detection uses an inverted
+  index instead of comparing every bridge pair. ERPNext clustering ~37 s → 0.16 s with higher
+  modularity on the same graph (0.653 → 0.785). New `build --no-cluster`.
+- **#3 Slow graph.json save** (`src/graph/mod.rs`): buffered (1 MiB) compact JSON, written to
+  `graph.json.tmp` then renamed. ERPNext save ~27 s → 44 ms, file 16% smaller. `build --pretty`
+  restores indented output. Existing files load unchanged.
+- **#4 Ambiguous names in queries** (`src/commands/query/query_resolve.rs`): `explain`, `path`,
+  `why`, `inspect` and the MCP tools list candidates (exit non-zero / JSON `candidates`)
+  instead of silently picking the first match. Accepts `file::name`, `file::Type.method`,
+  `file:line`, `--file <substr>`, and `explain --all`. Name lookup uses a prebuilt index.
+- **#6 TS/JS imports not resolved** (`src/parser/module_resolution.rs`): specifiers are kept raw
+  and resolved after parsing — relative paths (with `.js`→`.ts` mapping and `index.*`),
+  tsconfig/jsconfig `paths`/`baseUrl` (JSONC, `extends`), and workspace packages. Bare packages
+  (`react`, `fs`, `vscode`) are external unless, as in `tsc`, a configured `baseUrl` holds a
+  matching file. `export … from`, dynamic `import()` and
+  `require()` are now extracted. VS Code: relative-import recall 0.00004 → 0.989, precision of
+  EXTRACTED import edges 0.003 → 1.0. Bare-filename-stem import matches in other languages are
+  now INFERRED (0.6) instead of EXTRACTED.
+- Call resolution no longer matches callees across unrelated languages (a Python call can't
+  resolve to a Go function of the same name). Symbol tables are built per language family, so
+  candidates are no longer cloned and filtered per call site.
+
+### Fixed after review of PR #7
+- `watch` resolves the raw `jsmod:` JS/TS imports of re-parsed files (they were dropped until the
+  next full build) and keeps real relative paths in `source_file`, through a parse-result helper
+  shared with `build`.
+- `from utils import helper` resolves its symbol-level `Uses` edge again when `utils` is a
+  unique bare filename stem.
+- tsconfig/jsconfig parsing keeps non-ASCII characters in strings and accepts a UTF-8 BOM;
+  unreadable configs are logged. Configs are read from the directories of discovered JS/TS
+  files instead of a second filesystem walk.
+- Substitution-free template literals (``import(`./x`)``, ``require(`./x`)``) are import specifiers.
+- Queries: `file:line` picks the nearest symbol per matching file and reports ambiguity across
+  files; structured names that match nothing fall back to plain label lookup; `file::Type::method`
+  works; `path`/`why` take `--from-file`/`--to-file` (also in the MCP `shortest_path` tool).
+- Semantic merge treats separators alike ("Auth Service", "auth-service", "AuthService"), so
+  these merge in the exact pass; fuzzy matching sorts buckets by length and uses a bounded
+  Levenshtein, and logs buckets skipped for size.
+- Tiny-community merging sums neighbour weights in a fixed order, so results are reproducible.
+- `eval`: with `--json X --baseline X` the gate checks the old file and only overwrites it when
+  the gate passes; a baseline from a different reference or sample fails the gate; `--max-drop`
+  must be in 0..1; `--sample` must be ≥ 1 and is rejected with `--expected`; unknown keys or an
+  empty expected-edges file are errors. SCIP ground truth: imports prefer Import-role
+  occurrences and include constants and variables; definition mapping prefers the parent type
+  and no longer maps by line alone; caller attribution is one sweep per document instead of
+  references × definitions; `lang:` uses the file name only.
+- `export -f json` writes pretty JSON again (the data file `graph.json` stays compact).
+
+### Added
+- **#5 `graphify-rs eval`** (`src/commands/eval/`): precision/recall/F1 of `calls` and
+  `imports_from` edges against a hand-written expected-edges JSON or a SCIP index, with
+  breakdowns by confidence, language and same-/cross-file, top FP/FN names, `--sample`,
+  `--json`, and a `--baseline`/`--max-drop` regression gate. CI fixture in
+  `tests/fixtures/eval_project/`. See `docs/eval.md`.
+
+### Removed
+- `src/parser/tsconfig_paths.rs` (superseded by `module_resolution.rs`);
+  `ParserRegistry::parse` no longer takes an alias map.
+
 ## [1.3.1] - 2026-04-11 — Neo4j Push CLI, Cost Tracker, Auto-Diff, Budget Alignment
 
 ### Added

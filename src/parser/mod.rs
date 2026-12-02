@@ -17,6 +17,7 @@ pub mod java;
 pub mod julia;
 pub mod kotlin;
 pub mod lua;
+pub mod module_resolution;
 pub mod objc;
 pub mod php;
 pub mod powershell;
@@ -25,7 +26,6 @@ pub mod ruby;
 pub mod rust_lang;
 pub mod scala;
 pub mod swift;
-pub mod tsconfig_paths;
 pub mod typescript;
 pub mod zig;
 
@@ -107,14 +107,9 @@ impl ParserRegistry {
 
     /// Parse source code and extract symbols + edges.
     /// Returns `None` for unsupported file extensions.
-    /// For TS/JS files, optionally resolves import path aliases via `aliases`.
-    pub fn parse(
-        &mut self,
-        ext: &str,
-        source: &[u8],
-        file_id: &str,
-        aliases: Option<&tsconfig_paths::PathAliasMap>,
-    ) -> Option<ParseResult> {
+    /// TS/JS import specifiers are left raw; they are resolved to files after
+    /// all files are parsed (see `module_resolution`).
+    pub fn parse(&mut self, ext: &str, source: &[u8], file_id: &str) -> Option<ParseResult> {
         let (parser, _lang) = self.parsers.get_mut(ext)?;
         let tree = parser.parse(source, None)?;
         let root = tree.root_node();
@@ -122,7 +117,7 @@ impl ParserRegistry {
         let result = match ext {
             "rs" => rust_lang::extract(root, source, file_id),
             "py" => python::extract(root, source, file_id),
-            "ts" | "tsx" | "js" | "jsx" => typescript::extract(root, source, file_id, aliases),
+            "ts" | "tsx" | "js" | "jsx" => typescript::extract(root, source, file_id),
             "go" => go::extract(root, source, file_id),
             "java" => java::extract(root, source, file_id),
             "c" | "h" | "cpp" | "cc" | "cxx" | "hpp" => c_cpp::extract(root, source, file_id),
@@ -223,6 +218,6 @@ mod tests {
     #[test]
     fn test_unsupported_returns_none() {
         let mut reg = ParserRegistry::new();
-        assert!(reg.parse("haskell", b"main = putStrLn \"hello\"", "file", None).is_none());
+        assert!(reg.parse("haskell", b"main = putStrLn \"hello\"", "file").is_none());
     }
 }

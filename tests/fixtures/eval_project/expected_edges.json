@@ -1,0 +1,21 @@
+{
+  "calls": [
+    { "from": "py/main.py::Service.run",  "to": "py/main.py::Service.step" },
+    { "from": "py/main.py::Service.step", "to": "py/util.py::helper" },
+    { "from": "py/main.py::main",         "to": "py/main.py::Service" },
+    { "from": "py/main.py::main",         "to": "py/main.py::Service.run" },
+    { "from": "py/main.py::main",         "to": "py/util.py::format_value" },
+    { "from": "py/main.py::main",         "to": "py/util.py::helper" },
+    { "from": "py/util.py::format_value", "to": "py/util.py::helper" },
+    { "from": "ts/lib.ts::triple",        "to": "ts/lib.ts::double" },
+    { "from": "ts/app.ts::compute",       "to": "ts/lib.ts::double" },
+    { "from": "ts/app.ts::compute",       "to": "ts/lib.ts::triple" },
+    { "from": "ts/app.ts::entry",         "to": "ts/app.ts::compute" },
+    { "from": "go/store.go::Load",        "to": "go/store.go::normalize" },
+    { "from": "go/server.go::Serve",      "to": "go/store.go::Load" }
+  ],
+  "imports": [
+    { "from": "py/main.py", "to": "py/util.py" },
+    { "from": "ts/app.ts",  "to": "ts/lib.ts" }
+  ]
+}

@@ -5,7 +5,7 @@
 
 mod types;
 
-pub use types::{Confidence, Edge, EdgeKind, Node, NodeKind, make_id};
+pub use types::{Confidence, Edge, EdgeKind, Node, NodeKind, file_node_id, make_id};
 
 use petgraph::stable_graph::{EdgeIndex, NodeIndex, StableGraph};
 use petgraph::visit::{EdgeRef, IntoEdgeReferences};
@@ -220,8 +220,19 @@ impl KnowledgeGraph {
         }
     }
 
-    /// Serialize graph to JSON and write to file.
+    /// Serialize graph to compact JSON and write it atomically to `path`.
+    /// Every writer of `graph.json` uses this (or `build --pretty`), so the
+    /// file's format does not depend on which command ran last.
     pub fn save_to_json(&self, path: &std::path::Path) -> anyhow::Result<()> {
+        self.save_to_json_with(path, false)
+    }
+
+    /// Serialize graph to JSON (pretty-printed when `pretty` is true).
+    ///
+    /// Output is buffered (one large write instead of one syscall per token)
+    /// and written to `<path>.tmp` first, then renamed, so a crash or Ctrl-C
+    /// never leaves a truncated graph.json behind for `query`/`serve`.
+    pub fn save_to_json_with(&self, path: &std::path::Path, pretty: bool) -> anyhow::Result<()> {
         let nodes: Vec<&Node> = self.graph.node_weights().collect();
 
         #[derive(serde::Serialize)]
@@ -270,10 +281,7 @@ impl KnowledgeGraph {
             community_labels: &self.community_labels,
         };
 
-        let file = std::fs::File::create(path)?;
-        serde_json::to_writer_pretty(file, &json)?;
-
-        Ok(())
+        write_json_atomic(path, &json, pretty)
     }
 
     /// Load a knowledge graph from a previously saved JSON file.
@@ -398,8 +406,18 @@ impl KnowledgeGraph {
     }
 
     /// Semantic merge deduplication (Level 3) with provenance tracking.
-    /// Groups nodes by normalized label and merges near-duplicates
-    /// (same NodeKind, Levenshtein distance ≤ threshold).
+    ///
+    /// Only *concept* nodes are candidates — nodes produced by LLM extraction
+    /// (no `source_location`, a `source_file`, and not a file node). AST
+    /// symbols and file nodes are distinct by definition (`DataField` vs
+    /// `DateField`, `x.py` vs `x.js`) and are never merged.
+    ///
+    /// Candidates of the same kind are merged when their normalized labels are
+    /// equal, or — for labels of at least `FUZZY_MIN_LEN` characters — within
+    /// Levenshtein distance `distance_threshold`. Labels are normalized once
+    /// and bucketed by exact label, so the common case is linear; fuzzy
+    /// comparison only runs on long labels inside small prefix buckets.
+    ///
     /// All edges pointing to merged nodes are redirected to the surviving node.
     /// Stores original IDs, labels, and source files as metadata on surviving nodes.
     /// Returns (nodes_merged, entity_map: old_id → canonical_id).
@@ -409,78 +427,116 @@ impl KnowledgeGraph {
     ) -> (usize, HashMap<String, String>) {
         use std::collections::BTreeMap;
 
-        // Build normalized label → list of (id, kind) for grouping.
-        let nodes: Vec<(String, String, NodeKind)> = self
+        /// Minimum normalized label length for fuzzy (non-exact) matching.
+        /// Normalized labels are ASCII, so byte length equals character count.
+        const FUZZY_MIN_LEN: usize = 10;
+        /// Prefix buckets larger than this skip fuzzy matching (exact only).
+        const FUZZY_MAX_BUCKET: usize = 2_000;
+
+        // Candidates: (id, normalized label, kind). Sorted for determinism.
+        let mut candidates: Vec<(String, String, NodeKind)> = self
             .graph
             .node_weights()
-            .map(|n| {
-                let normalized = normalize_label(&n.label);
-                (n.id.clone(), normalized, n.kind.clone())
-            })
+            .filter(|n| is_merge_candidate(n))
+            .map(|n| (n.id.clone(), normalize_label(&n.label), n.kind.clone()))
+            .filter(|(_, norm, _)| !norm.is_empty())
             .collect();
+        candidates.sort_by(|a, b| a.0.cmp(&b.0));
 
-        // Group by (normalized_label_prefix, kind) for candidate pairs.
-        // Use first 3 chars as bucket key to avoid O(n²) comparison.
-        let mut buckets: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
-        for (id, norm, kind) in &nodes {
-            let prefix = norm.chars().take(3).collect::<String>();
-            let kind_str = format!("{kind:?}");
-            buckets
-                .entry((prefix, kind_str))
-                .or_default()
-                .push(id.clone());
+        // The survivor is the shorter ID (ties broken lexicographically).
+        fn survivor_key(id: &str) -> (usize, &str) {
+            (id.len(), id)
         }
 
-        // Find merge pairs within each bucket.
         let mut merge_map: HashMap<String, String> = HashMap::new(); // old_id → surviving_id
 
-        for (_, ids) in &buckets {
+        // Pass 1: exact normalized-label match within the same kind.
+        let mut exact: BTreeMap<(&NodeKind, &str), Vec<&str>> = BTreeMap::new();
+        for (id, norm, kind) in &candidates {
+            exact.entry((kind, norm.as_str())).or_default().push(id.as_str());
+        }
+        for ids in exact.values() {
             if ids.len() < 2 {
                 continue;
             }
-            for i in 0..ids.len() {
-                if merge_map.contains_key(&ids[i]) {
+            let Some(survivor) = ids.iter().copied().min_by_key(|id| survivor_key(id)) else {
+                continue;
+            };
+            for &id in ids {
+                if id != survivor {
+                    merge_map.insert(id.to_string(), survivor.to_string());
+                }
+            }
+        }
+
+        // Pass 2: fuzzy match on long labels, bucketed by (kind, 3-char prefix).
+        // Inside a bucket, entries are sorted by length so the scan for a label
+        // stops at the first one too long to be within the threshold, and each
+        // comparison is a banded Levenshtein that gives up past the threshold.
+        if distance_threshold > 0 {
+            let mut buckets: BTreeMap<(&NodeKind, &str), Vec<(&str, &str)>> = BTreeMap::new();
+            for (id, norm, kind) in &candidates {
+                if merge_map.contains_key(id) || norm.len() < FUZZY_MIN_LEN {
                     continue;
                 }
-                let Some(node_i) = self.get_node(&ids[i]) else {
+                buckets.entry((kind, &norm[..3])).or_default().push((id.as_str(), norm.as_str()));
+            }
+            let mut oversized = 0usize;
+            for entries in buckets.values_mut() {
+                if entries.len() < 2 {
                     continue;
-                };
-                let label_i = normalize_label(&node_i.label);
-                let kind_i = node_i.kind.clone();
-
-                for j in (i + 1)..ids.len() {
-                    if merge_map.contains_key(&ids[j]) {
+                }
+                if entries.len() > FUZZY_MAX_BUCKET {
+                    oversized += 1;
+                    continue;
+                }
+                entries.sort_by_key(|&(id, norm)| (norm.len(), id));
+                for i in 0..entries.len() {
+                    let (id_i, norm_i) = entries[i];
+                    if merge_map.contains_key(id_i) {
                         continue;
                     }
-                    let Some(node_j) = self.get_node(&ids[j]) else {
-                        continue;
-                    };
-                    // Same kind check
-                    if node_j.kind != kind_i {
-                        continue;
-                    }
-                    // Never merge a file node with a symbol node.
-                    // File nodes: source_file == label (self-referential, set in build.rs Step 3).
-                    // Symbol nodes: source_file != label (points to parent file).
-                    let i_is_file = node_i.source_file.as_deref() == Some(&node_i.label);
-                    let j_is_file = node_j.source_file.as_deref() == Some(&node_j.label);
-                    if i_is_file != j_is_file {
-                        continue;
-                    }
-                    let label_j = normalize_label(&node_j.label);
-
-                    let dist = strsim::levenshtein(&label_i, &label_j);
-                    if dist <= distance_threshold && dist > 0 {
-                        // Keep the node with the shorter ID (more likely the AST-derived one).
-                        if ids[i].len() <= ids[j].len() {
-                            merge_map.insert(ids[j].clone(), ids[i].clone());
+                    for &(id_j, norm_j) in &entries[i + 1..] {
+                        if norm_j.len() - norm_i.len() > distance_threshold {
+                            break;
+                        }
+                        if merge_map.contains_key(id_j)
+                            || norm_i == norm_j
+                            || !levenshtein_within(norm_i.as_bytes(), norm_j.as_bytes(), distance_threshold)
+                        {
+                            continue;
+                        }
+                        if survivor_key(id_i) <= survivor_key(id_j) {
+                            merge_map.insert(id_j.to_string(), id_i.to_string());
                         } else {
-                            merge_map.insert(ids[i].clone(), ids[j].clone());
+                            merge_map.insert(id_i.to_string(), id_j.to_string());
+                            break;
                         }
                     }
                 }
             }
+            if oversized > 0 {
+                tracing::info!(
+                    "Semantic merge: {oversized} label bucket(s) over {FUZZY_MAX_BUCKET} entries used exact matching only"
+                );
+            }
         }
+
+        // Resolve chains (a → b → c) so every entry points at a live survivor.
+        let keys: Vec<String> = merge_map.keys().cloned().collect();
+        for key in keys {
+            let mut target = merge_map[&key].clone();
+            let mut hops = 0;
+            while let Some(next) = merge_map.get(&target) {
+                if *next == key || hops > 16 {
+                    break;
+                }
+                target = next.clone();
+                hops += 1;
+            }
+            merge_map.insert(key, target);
+        }
+        merge_map.retain(|k, v| k != v);
 
         if merge_map.is_empty() {
             return (0, HashMap::new());
@@ -499,6 +555,9 @@ impl KnowledgeGraph {
         }
 
         // Collect labels and source files from nodes about to be merged.
+        for old_ids in canonical_groups.values_mut() {
+            old_ids.sort();
+        }
         for (canonical_id, old_ids) in &canonical_groups {
             let merged_labels: Vec<String> = old_ids
                 .iter()
@@ -562,18 +621,24 @@ impl KnowledgeGraph {
             }
         }
 
-        // Redirect edges: collect all edges involving merged nodes.
-        let edge_data: Vec<(String, String, Edge)> = self
-            .graph
-            .edge_indices()
-            .filter_map(|idx| {
-                let (a, b) = self.graph.edge_endpoints(idx)?;
-                let edge = self.graph.edge_weight(idx)?.clone();
-                let src_id = self.graph.node_weight(a)?.id.clone();
-                let tgt_id = self.graph.node_weight(b)?.id.clone();
-                Some((src_id, tgt_id, edge))
-            })
-            .collect();
+        // Redirect edges: collect only the edges incident to merged nodes.
+        let mut edge_data: Vec<(String, String, Edge)> = Vec::new();
+        for old_id in merge_map.keys() {
+            let Some(&idx) = self.node_index.get(old_id) else {
+                continue;
+            };
+            for dir in [Direction::Outgoing, Direction::Incoming] {
+                for e in self.graph.edges_directed(idx, dir) {
+                    let src = &self.graph[e.source()].id;
+                    let tgt = &self.graph[e.target()].id;
+                    // An edge between two merged nodes is seen twice; keep one copy.
+                    if dir == Direction::Incoming && merge_map.contains_key(src) {
+                        continue;
+                    }
+                    edge_data.push((src.clone(), tgt.clone(), e.weight().clone()));
+                }
+            }
+        }
 
         // Remove merged nodes (this also removes their edges).
         for old_id in merge_map.keys() {
@@ -597,29 +662,104 @@ impl KnowledgeGraph {
     }
 }
 
+/// Whether a node may take part in semantic label merging.
+///
+/// Only LLM concept nodes qualify: they carry a `source_file` (the document
+/// they were extracted from) but no `source_location`, and are not file nodes.
+/// AST symbols (which always have a line), file nodes (label == source_file),
+/// AST placeholders (no source_file), rationale comments and domain nodes are
+/// excluded.
+fn is_merge_candidate(node: &Node) -> bool {
+    !matches!(node.kind, NodeKind::Rationale | NodeKind::Domain)
+        && node.source_location.is_none()
+        && node.source_file.as_deref().is_some_and(|sf| sf != node.label)
+}
+
+/// Whether the Levenshtein distance between `a` and `b` is at most `k`.
+/// Banded dynamic programming: O(len × k), and it stops as soon as every
+/// cell of a row exceeds `k`.
+fn levenshtein_within(a: &[u8], b: &[u8], k: usize) -> bool {
+    let (a, b) = if a.len() <= b.len() { (a, b) } else { (b, a) };
+    if b.len() - a.len() > k {
+        return false;
+    }
+    let over = k + 1;
+    let mut prev: Vec<usize> = (0..=b.len()).map(|j| j.min(over)).collect();
+    let mut cur = vec![over; b.len() + 1];
+    for i in 1..=a.len() {
+        let lo = i.saturating_sub(k).max(1);
+        let hi = (i + k).min(b.len());
+        cur[lo - 1] = if lo == 1 { i.min(over) } else { over };
+        let mut row_min = cur[lo - 1];
+        for j in lo..=hi {
+            let cost = usize::from(a[i - 1] != b[j - 1]);
+            let v = (prev[j - 1] + cost).min(prev[j] + 1).min(cur[j - 1] + 1).min(over);
+            cur[j] = v;
+            row_min = row_min.min(v);
+        }
+        if hi < b.len() {
+            cur[hi + 1] = over;
+        }
+        if row_min > k {
+            return false;
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    prev[b.len()] <= k
+}
+
+/// Write `value` as JSON to `path` through a large buffer, via a temp file
+/// that is renamed into place once fully written and flushed.
+fn write_json_atomic<T: serde::Serialize>(
+    path: &std::path::Path,
+    value: &T,
+    pretty: bool,
+) -> anyhow::Result<()> {
+    use std::io::Write;
+
+    let mut tmp_name = path.as_os_str().to_owned();
+    tmp_name.push(".tmp");
+    let tmp_path = std::path::PathBuf::from(tmp_name);
+
+    let result = (|| -> anyhow::Result<()> {
+        let file = std::fs::File::create(&tmp_path)?;
+        let mut writer = std::io::BufWriter::with_capacity(1 << 20, file);
+        if pretty {
+            serde_json::to_writer_pretty(&mut writer, value)?;
+        } else {
+            serde_json::to_writer(&mut writer, value)?;
+        }
+        writer.flush()?;
+        drop(writer);
+        std::fs::rename(&tmp_path, path)?;
+        Ok(())
+    })();
+
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp_path);
+    }
+    result
+}
+
 /// Normalize a label for dedup comparison: Unicode NFKD decomposition to strip
-/// diacritics, lowercase, strip punctuation/underscores, strip common suffixes.
+/// diacritics, lowercase, and split into ASCII alphanumeric words on any other
+/// character, so separator style does not matter ("Auth Service",
+/// "auth-service", "auth_service" and "AuthService" all give "authservice").
+/// Trailing variant words (`impl`, `test`, `spec`, `mock`) are dropped. The
+/// result is ASCII.
 fn normalize_label(label: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
 
-    // NFKD decomposes characters (é → e + combining accent), then we filter
-    // to ASCII alphanumeric + space to strip diacritical marks.
-    let decomposed: String = label.nfkd().collect();
-    let ascii_lower: String = decomposed
-        .to_lowercase()
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == ' ')
+    const VARIANT_SUFFIXES: &[&str] = &["impl", "test", "spec", "mock"];
+    let decomposed: String = label.nfkd().collect::<String>().to_lowercase();
+    let mut words: Vec<&str> = decomposed
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| !w.is_empty())
         .collect();
-
-    let cleaned: String = ascii_lower.split_whitespace().collect::<Vec<_>>().join(" ");
-
-    // Strip common suffixes that represent variants of the same entity.
-    let result = cleaned
-        .trim_end_matches(" impl")
-        .trim_end_matches(" test")
-        .trim_end_matches(" spec")
-        .trim_end_matches(" mock");
-    result.to_string()
+    while words.len() > 1 && words.last().is_some_and(|w| VARIANT_SUFFIXES.contains(w)) {
+        words.pop();
+    }
+    words.concat()
 }
 
 impl Default for KnowledgeGraph {
@@ -678,9 +818,9 @@ mod tests {
     #[test]
     fn test_semantic_merge_entity_map() {
         let mut graph = KnowledgeGraph::new();
-        // "get_user" → "getuser", "getuserx" → "getuserx", distance = 1
-        graph.add_node(make_node("get_user", "get_user", NodeKind::Code));
-        graph.add_node(make_node("getuserx", "getuserx", NodeKind::Code));
+        // "get_user_profile" → "getuserprofile", "getuserprofilex", distance = 1
+        graph.add_node(make_node("get_user_profile", "get_user_profile", NodeKind::Code));
+        graph.add_node(make_node("getuserprofilex", "getuserprofilex", NodeKind::Code));
 
         let (merged, entity_map) = graph.semantic_merge_dedup(2);
         assert_eq!(merged, 1);
@@ -713,6 +853,30 @@ mod tests {
     }
 
     #[test]
+    fn test_normalize_label_separators_are_equivalent() {
+        for l in ["Auth Service", "auth-service", "auth_service", "AuthService", "auth.service impl"] {
+            assert_eq!(normalize_label(l), "authservice", "{l}");
+        }
+        assert_eq!(normalize_label("Test"), "test");
+    }
+
+    #[test]
+    fn test_levenshtein_within_matches_full_distance() {
+        let words = [
+            "", "a", "abc", "abd", "kitten", "sitting", "authservice", "authsvc", "getuserprofile",
+            "getuserprofiles", "setuserprofile", "flaw", "lawn", "xxxxxxxxxxxx",
+        ];
+        for a in words {
+            for b in words {
+                let d = strsim::levenshtein(a, b);
+                for k in 0..5 {
+                    assert_eq!(levenshtein_within(a.as_bytes(), b.as_bytes(), k), d <= k, "{a} {b} {k}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn test_normalize_label_suffix_stripping() {
         // After punctuation stripping, "_impl" becomes "impl" appended directly.
         // The suffix strip uses no-space match since underscores are stripped.
@@ -727,11 +891,100 @@ mod tests {
     #[test]
     fn test_entity_map_persists_in_graph() {
         let mut graph = KnowledgeGraph::new();
-        // "run_task" → "runtask", "runtaskx" → "runtaskx", distance = 1
-        graph.add_node(make_node("run_task", "run_task", NodeKind::Code));
-        graph.add_node(make_node("runtaskx", "runtaskx", NodeKind::Code));
+        // "run_task_queue" → "runtaskqueue", "runtaskqueuex", distance = 1
+        graph.add_node(make_node("run_task_queue", "run_task_queue", NodeKind::Code));
+        graph.add_node(make_node("runtaskqueuex", "runtaskqueuex", NodeKind::Code));
 
         graph.semantic_merge_dedup(2);
         assert!(!graph.entity_map.is_empty());
+    }
+
+    fn ast_symbol(id: &str, label: &str, file: &str, line: usize) -> Node {
+        Node {
+            id: id.to_string(),
+            label: label.to_string(),
+            kind: NodeKind::Code,
+            source_file: Some(file.to_string()),
+            source_location: Some(format!("L{line}")),
+            community: None,
+            metadata: HashMap::new(),
+        }
+    }
+
+    fn file_node(path: &str) -> Node {
+        Node {
+            id: make_id(&[path]),
+            label: path.to_string(),
+            kind: NodeKind::Code,
+            source_file: Some(path.to_string()),
+            source_location: None,
+            community: None,
+            metadata: HashMap::new(),
+        }
+    }
+
+    #[test]
+    fn test_semantic_merge_never_merges_ast_symbols() {
+        let mut graph = KnowledgeGraph::new();
+        graph.add_node(ast_symbol("a_datafield", "DataField", "a.ts", 1));
+        graph.add_node(ast_symbol("b_datefield", "DateField", "b.ts", 1));
+        graph.add_node(ast_symbol("c_tabs", "Tabs", "c.ts", 3));
+        graph.add_node(ast_symbol("c_table", "Table", "c.ts", 9));
+        // Same label in two files is still two distinct symbols.
+        graph.add_node(ast_symbol("x_syncpod", "syncPod", "x.go", 5));
+        graph.add_node(ast_symbol("y_syncpod", "syncPod", "y.go", 7));
+
+        let (merged, _) = graph.semantic_merge_dedup(2);
+        assert_eq!(merged, 0);
+        assert_eq!(graph.node_count(), 6);
+    }
+
+    #[test]
+    fn test_semantic_merge_never_merges_file_nodes() {
+        let mut graph = KnowledgeGraph::new();
+        graph.add_node(file_node("po/purchase_order.py"));
+        graph.add_node(file_node("po/purchase_order.js"));
+        graph.add_node(file_node("ui/tabs.tsx"));
+        graph.add_node(file_node("ui/stats.tsx"));
+        graph.add_node(file_node("ui/table.tsx"));
+
+        let (merged, _) = graph.semantic_merge_dedup(2);
+        assert_eq!(merged, 0);
+        assert_eq!(graph.node_count(), 5);
+    }
+
+    #[test]
+    fn test_semantic_merge_exact_concept_match() {
+        let mut graph = KnowledgeGraph::new();
+        let mut a = make_node("auth_service", "Auth Service", NodeKind::Document);
+        a.source_file = Some("docs/a.md".into());
+        let mut b = make_node("authservice_2", "auth-service", NodeKind::Document);
+        b.source_file = Some("docs/b.md".into());
+        let mut c = make_node("authservice_long_3", "AuthService", NodeKind::Document);
+        c.source_file = Some("docs/c.md".into());
+        graph.add_node(a);
+        graph.add_node(b);
+        graph.add_node(c);
+        graph.add_node(make_node("other", "other", NodeKind::Document));
+        graph.add_edge("authservice_2", "other", make_edge());
+
+        // Threshold 0: only the exact pass runs, so separator style alone
+        // ("Auth Service", "auth-service", "AuthService") must not matter.
+        let (merged, map) = graph.semantic_merge_dedup(0);
+        assert_eq!(merged, 2);
+        assert_eq!(map["authservice_2"], "auth_service");
+        assert_eq!(map["authservice_long_3"], "auth_service");
+        // Edge was redirected onto the survivor.
+        assert!(graph.edge_weight("auth_service", "other").is_some());
+    }
+
+    #[test]
+    fn test_semantic_merge_short_concepts_not_fuzzy_matched() {
+        let mut graph = KnowledgeGraph::new();
+        graph.add_node(make_node("datafield", "DataField", NodeKind::Document));
+        graph.add_node(make_node("datefield", "DateField", NodeKind::Document));
+
+        let (merged, _) = graph.semantic_merge_dedup(2);
+        assert_eq!(merged, 0);
     }
 }

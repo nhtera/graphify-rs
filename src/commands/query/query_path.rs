@@ -1,6 +1,6 @@
 //! Path finding — BFS shortest path between two named nodes.
 
-use super::query_search::resolve_node;
+use super::query_resolve::{resolve_one, Ambiguous, NodeLookup};
 use crate::graph::KnowledgeGraph;
 use petgraph::stable_graph::NodeIndex;
 use std::collections::{HashMap, VecDeque};
@@ -15,9 +15,30 @@ pub struct PathResult {
 
 /// Find the shortest path (BFS, undirected) between two nodes by label or ID.
 /// Traverses both outgoing and incoming edges to find any connecting path.
-pub fn find_shortest_path(graph: &KnowledgeGraph, from: &str, to: &str) -> Option<PathResult> {
-    let from_idx = resolve_node(graph, from)?;
-    let to_idx = resolve_node(graph, to)?;
+/// Errors with `Ambiguous` when either endpoint matches several nodes.
+pub fn find_shortest_path(
+    graph: &KnowledgeGraph,
+    lookup: &NodeLookup,
+    from: &str,
+    to: &str,
+    from_file: Option<&str>,
+    to_file: Option<&str>,
+) -> Result<Option<PathResult>, Ambiguous> {
+    let (Some(from_idx), Some(to_idx)) = (
+        resolve_one(graph, lookup, from, from_file)?,
+        resolve_one(graph, lookup, to, to_file)?,
+    ) else {
+        return Ok(None);
+    };
+    Ok(shortest_path_between(graph, from_idx, to_idx))
+}
+
+/// BFS shortest path between two resolved nodes.
+pub fn shortest_path_between(
+    graph: &KnowledgeGraph,
+    from_idx: NodeIndex,
+    to_idx: NodeIndex,
+) -> Option<PathResult> {
 
     if from_idx == to_idx {
         let id = graph.node_id(from_idx)?.to_string();

@@ -93,12 +93,36 @@ fn find_bridge_nodes(
 }
 
 /// Group bridge nodes by Jaccard similarity of their community sets.
-/// Two nodes in same group if Jaccard(comms_A, comms_B) > 0.5.
+/// Greedy: each ungrouped node (in order) absorbs every later ungrouped node
+/// with Jaccard(comms_A, comms_B) > 0.5.
+///
+/// Candidates come from an inverted index (community → bridges) over the
+/// rarest `|A|/2 + 1` communities of A: if J(A, B) > 0.5 then B shares more
+/// than half of A, so it must contain at least one of them. That avoids
+/// comparing every pair of bridges on large graphs.
 fn group_by_community_overlap(
     bridges: &[(String, HashSet<u32>)],
 ) -> Vec<Vec<(String, HashSet<u32>)>> {
+    // Sorted community lists for fast merge-intersection.
+    let sets: Vec<Vec<u32>> = bridges
+        .iter()
+        .map(|(_, comms)| {
+            let mut v: Vec<u32> = comms.iter().copied().collect();
+            v.sort_unstable();
+            v
+        })
+        .collect();
+
+    let mut inverted: HashMap<u32, Vec<usize>> = HashMap::new();
+    for (i, set) in sets.iter().enumerate() {
+        for &c in set {
+            inverted.entry(c).or_default().push(i);
+        }
+    }
+
     let mut assigned = vec![false; bridges.len()];
     let mut groups: Vec<Vec<(String, HashSet<u32>)>> = Vec::new();
+    let mut candidates: Vec<usize> = Vec::new();
 
     for i in 0..bridges.len() {
         if assigned[i] {
@@ -107,11 +131,25 @@ fn group_by_community_overlap(
         assigned[i] = true;
         let mut group = vec![bridges[i].clone()];
 
-        for j in (i + 1)..bridges.len() {
-            if assigned[j] {
+        let a = &sets[i];
+        let mut rarest: Vec<u32> = a.clone();
+        rarest.sort_by_key(|c| (inverted[c].len(), *c));
+        rarest.truncate(a.len() / 2 + 1);
+
+        candidates.clear();
+        for c in &rarest {
+            candidates.extend(inverted[c].iter().copied().filter(|&j| j > i && !assigned[j]));
+        }
+        candidates.sort_unstable();
+        candidates.dedup();
+
+        for &j in &candidates {
+            let b = &sets[j];
+            // J > 0.5 requires |B| in (|A|/2, 2|A|).
+            if b.len() * 2 <= a.len() || b.len() >= a.len() * 2 {
                 continue;
             }
-            if jaccard(&bridges[i].1, &bridges[j].1) > 0.5 {
+            if jaccard_sorted(a, b) > 0.5 {
                 assigned[j] = true;
                 group.push(bridges[j].clone());
             }
@@ -123,14 +161,25 @@ fn group_by_community_overlap(
     groups
 }
 
-/// Jaccard similarity between two sets.
-fn jaccard(a: &HashSet<u32>, b: &HashSet<u32>) -> f64 {
-    let intersection = a.intersection(b).count();
-    let union = a.union(b).count();
+/// Jaccard similarity between two sorted, deduplicated lists.
+fn jaccard_sorted(a: &[u32], b: &[u32]) -> f64 {
+    let (mut i, mut j, mut inter) = (0, 0, 0usize);
+    while i < a.len() && j < b.len() {
+        match a[i].cmp(&b[j]) {
+            std::cmp::Ordering::Less => i += 1,
+            std::cmp::Ordering::Greater => j += 1,
+            std::cmp::Ordering::Equal => {
+                inter += 1;
+                i += 1;
+                j += 1;
+            }
+        }
+    }
+    let union = a.len() + b.len() - inter;
     if union == 0 {
         return 0.0;
     }
-    intersection as f64 / union as f64
+    inter as f64 / union as f64
 }
 
 /// Build a DetectedDomain from a group of bridge nodes.
@@ -138,6 +187,8 @@ fn build_domain(
     graph: &KnowledgeGraph,
     group: &[(String, HashSet<u32>)],
 ) -> DetectedDomain {
+    use petgraph::visit::EdgeRef;
+
     // Merge all community sets.
     let mut all_comms: HashSet<u32> = HashSet::new();
     let mut node_ids: Vec<String> = Vec::new();
@@ -149,18 +200,28 @@ fn build_domain(
     let mut communities: Vec<u32> = all_comms.into_iter().collect();
     communities.sort();
 
-    // Count cross-community edges and total edges for strength calculation.
+    // Count cross-community edges and total edges touching the group, walking
+    // only the group's incident edges. An edge between two group members is
+    // counted once (from its source side).
+    let inner = graph.inner();
     let node_set: HashSet<&str> = node_ids.iter().map(|s| s.as_str()).collect();
     let mut cross_edges = 0usize;
     let mut total_edges = 0usize;
 
-    for (src, tgt, _edge) in graph.edges() {
-        if node_set.contains(src) || node_set.contains(tgt) {
-            total_edges += 1;
-            let src_comm = graph.get_node(src).and_then(|n| n.community);
-            let tgt_comm = graph.get_node(tgt).and_then(|n| n.community);
-            if src_comm != tgt_comm {
-                cross_edges += 1;
+    for id in &node_ids {
+        let Some(idx) = graph.get_node_index(id) else {
+            continue;
+        };
+        for dir in [Direction::Outgoing, Direction::Incoming] {
+            for e in inner.edges_directed(idx, dir) {
+                let (src, tgt) = (&inner[e.source()], &inner[e.target()]);
+                if dir == Direction::Incoming && node_set.contains(src.id.as_str()) {
+                    continue;
+                }
+                total_edges += 1;
+                if src.community != tgt.community {
+                    cross_edges += 1;
+                }
             }
         }
     }
@@ -207,7 +268,7 @@ fn generate_domain_name(graph: &KnowledgeGraph, node_ids: &[String]) -> String {
 
     let top_word = word_counts
         .into_iter()
-        .max_by_key(|(_, count)| *count)
+        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
         .map(|(word, _)| word)
         .unwrap_or_else(|| "Cross-cutting".to_string());
 
