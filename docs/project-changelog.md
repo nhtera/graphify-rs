@@ -25,12 +25,40 @@
 - **#6 TS/JS imports not resolved** (`src/parser/module_resolution.rs`): specifiers are kept raw
   and resolved after parsing — relative paths (with `.js`→`.ts` mapping and `index.*`),
   tsconfig/jsconfig `paths`/`baseUrl` (JSONC, `extends`), and workspace packages. Bare packages
-  (`react`, `fs`, `vscode`) never match repo files. `export … from`, dynamic `import()` and
+  (`react`, `fs`, `vscode`) are external unless, as in `tsc`, a configured `baseUrl` holds a
+  matching file. `export … from`, dynamic `import()` and
   `require()` are now extracted. VS Code: relative-import recall 0.00004 → 0.989, precision of
   EXTRACTED import edges 0.003 → 1.0. Bare-filename-stem import matches in other languages are
   now INFERRED (0.6) instead of EXTRACTED.
 - Call resolution no longer matches callees across unrelated languages (a Python call can't
-  resolve to a Go function of the same name).
+  resolve to a Go function of the same name). Symbol tables are built per language family, so
+  candidates are no longer cloned and filtered per call site.
+
+### Fixed after review of PR #7
+- `watch` resolves the raw `jsmod:` JS/TS imports of re-parsed files (they were dropped until the
+  next full build) and keeps real relative paths in `source_file`, through a parse-result helper
+  shared with `build`.
+- `from utils import helper` resolves its symbol-level `Uses` edge again when `utils` is a
+  unique bare filename stem.
+- tsconfig/jsconfig parsing keeps non-ASCII characters in strings and accepts a UTF-8 BOM;
+  unreadable configs are logged. Configs are read from the directories of discovered JS/TS
+  files instead of a second filesystem walk.
+- Substitution-free template literals (``import(`./x`)``, ``require(`./x`)``) are import specifiers.
+- Queries: `file:line` picks the nearest symbol per matching file and reports ambiguity across
+  files; structured names that match nothing fall back to plain label lookup; `file::Type::method`
+  works; `path`/`why` take `--from-file`/`--to-file` (also in the MCP `shortest_path` tool).
+- Semantic merge treats separators alike ("Auth Service", "auth-service", "AuthService"), so
+  these merge in the exact pass; fuzzy matching sorts buckets by length and uses a bounded
+  Levenshtein, and logs buckets skipped for size.
+- Tiny-community merging sums neighbour weights in a fixed order, so results are reproducible.
+- `eval`: with `--json X --baseline X` the gate checks the old file and only overwrites it when
+  the gate passes; a baseline from a different reference or sample fails the gate; `--max-drop`
+  must be in 0..1; `--sample` must be ≥ 1 and is rejected with `--expected`; unknown keys or an
+  empty expected-edges file are errors. SCIP ground truth: imports prefer Import-role
+  occurrences and include constants and variables; definition mapping prefers the parent type
+  and no longer maps by line alone; caller attribution is one sweep per document instead of
+  references × definitions; `lang:` uses the file name only.
+- `export -f json` writes pretty JSON again (the data file `graph.json` stays compact).
 
 ### Added
 - **#5 `graphify-rs eval`** (`src/commands/eval/`): precision/recall/F1 of `calls` and

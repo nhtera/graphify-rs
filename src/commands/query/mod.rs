@@ -87,8 +87,17 @@ pub struct PathArgs {
     pub verbose: bool,
 
     /// Only consider nodes whose source file contains this substring
+    /// (both endpoints; see --from-file and --to-file)
     #[arg(long)]
     pub file: Option<String>,
+
+    /// File substring filter for the source node only (overrides --file)
+    #[arg(long)]
+    pub from_file: Option<String>,
+
+    /// File substring filter for the target node only (overrides --file)
+    #[arg(long)]
+    pub to_file: Option<String>,
 }
 
 #[derive(clap::Args, Debug)]
@@ -130,8 +139,17 @@ pub struct WhyArgs {
     pub verbose: bool,
 
     /// Only consider nodes whose source file contains this substring
+    /// (both nodes; see --from-file and --to-file)
     #[arg(long)]
     pub file: Option<String>,
+
+    /// File substring filter for the first node only (overrides --file)
+    #[arg(long)]
+    pub from_file: Option<String>,
+
+    /// File substring filter for the second node only (overrides --file)
+    #[arg(long)]
+    pub to_file: Option<String>,
 }
 
 #[derive(clap::Args, Debug)]
@@ -239,7 +257,9 @@ async fn run_path(args: PathArgs) -> anyhow::Result<()> {
     let graph = KnowledgeGraph::load_from_json(&graph_json)?;
 
     let lookup = NodeLookup::new(&graph);
-    match find_shortest_path(&graph, &lookup, &args.from, &args.to, args.file.as_deref())? {
+    let from_file = args.from_file.as_deref().or(args.file.as_deref());
+    let to_file = args.to_file.as_deref().or(args.file.as_deref());
+    match find_shortest_path(&graph, &lookup, &args.from, &args.to, from_file, to_file)? {
         Some(path) => {
             println!("Path: {} → {} ({} hops)\n", args.from, args.to, path.edges.len());
             for (i, node_id) in path.nodes.iter().enumerate() {
@@ -289,9 +309,14 @@ async fn run_explain(args: ExplainArgs) -> anyhow::Result<()> {
         let all = explain_all(&graph, &lookup, &args.label, file);
         if all.is_empty() {
             println!("Node '{}' not found in the graph.", args.label);
+            return Ok(());
         }
-        let blocks: Vec<String> = all.iter().map(format_explanation).collect();
-        println!("{}", blocks.join("\n\n"));
+        for (i, explanation) in all.iter().enumerate() {
+            if i > 0 {
+                println!();
+            }
+            println!("{}", format_explanation(explanation));
+        }
         return Ok(());
     }
 
@@ -319,7 +344,9 @@ async fn run_why(args: WhyArgs) -> anyhow::Result<()> {
     let graph = KnowledgeGraph::load_from_json(&graph_json)?;
 
     let lookup = NodeLookup::new(&graph);
-    match explain_why(&graph, &lookup, &args.from, &args.to, args.file.as_deref())? {
+    let from_file = args.from_file.as_deref().or(args.file.as_deref());
+    let to_file = args.to_file.as_deref().or(args.file.as_deref());
+    match explain_why(&graph, &lookup, &args.from, &args.to, from_file, to_file)? {
         Some(result) => {
             println!("{}", format_why(&result));
         }

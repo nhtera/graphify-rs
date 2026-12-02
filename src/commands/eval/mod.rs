@@ -33,10 +33,10 @@ pub struct EvalArgs {
     pub expected: Option<PathBuf>,
 
     /// Sample N SCIP callable definitions (calls only; SCIP mode)
-    #[arg(long)]
+    #[arg(long, conflicts_with = "expected", value_parser = parse_sample)]
     pub sample: Option<usize>,
 
-    /// PRNG seed for --sample
+    /// PRNG seed for --sample (ignored without it)
     #[arg(long, default_value = "7")]
     pub seed: u64,
 
@@ -48,9 +48,26 @@ pub struct EvalArgs {
     #[arg(long)]
     pub baseline: Option<PathBuf>,
 
-    /// Maximum allowed drop in precision/recall versus the baseline
-    #[arg(long, default_value = "0.02")]
+    /// Maximum allowed drop in precision/recall versus the baseline (0..=1)
+    #[arg(long, default_value = "0.02", value_parser = parse_max_drop)]
     pub max_drop: f64,
+}
+
+fn parse_sample(s: &str) -> Result<usize, String> {
+    match s.parse::<usize>() {
+        Ok(0) => Err("--sample must be at least 1".into()),
+        Ok(n) => Ok(n),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn parse_max_drop(s: &str) -> Result<f64, String> {
+    let v: f64 = s.parse().map_err(|e: std::num::ParseFloatError| e.to_string())?;
+    if v.is_finite() && (0.0..=1.0).contains(&v) {
+        Ok(v)
+    } else {
+        Err(format!("--max-drop must be a number between 0 and 1, got {s}"))
+    }
 }
 
 pub async fn run(args: EvalArgs) -> anyhow::Result<()> {
@@ -66,39 +83,58 @@ pub async fn run(args: EvalArgs) -> anyhow::Result<()> {
     let view = graph_view::GraphView::from_graph(&graph);
 
     let (reference, source) = if let Some(path) = &args.expected {
-        (expected::load(path)?, "expected")
+        (expected::load(path)?, "expected".to_string())
     } else {
         let path = args.scip.as_ref().context("--scip or --expected required")?;
         let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
         let docs = scip::parse_index(&bytes).context("decoding SCIP index")?;
         let truth = scip_truth::derive(&docs);
-        (
-            scip_truth::to_reference(&truth, &view, args.sample, args.seed),
-            "scip",
-        )
+        // The sample parameters are part of the reference identity so a
+        // baseline from a different sample is never compared.
+        let source = match args.sample {
+            Some(n) => format!("scip (sample {n}, seed {})", args.seed),
+            None => "scip".to_string(),
+        };
+        (scip_truth::to_reference(&truth, &view, args.sample, args.seed), source)
     };
 
-    let rep = metrics::evaluate(&view, &reference, source);
+    let rep = metrics::evaluate(&view, &reference, &source);
     report::print(&rep);
+
+    // Read and gate against the baseline before writing --json: the two may be
+    // the same file, and a failed gate must leave the old baseline intact.
+    let gate = match &args.baseline {
+        Some(path) => {
+            let base = report::read_json(path)?;
+            if base.reference != rep.reference {
+                eprintln!(
+                    "REGRESSION: baseline reference is \"{}\" but this run used \"{}\"; the numbers are not comparable",
+                    base.reference, rep.reference
+                );
+                bail!("baseline reference mismatch");
+            }
+            Some(report::compare_baseline(&rep, &base, args.max_drop))
+        }
+        None => None,
+    };
+    if let Some(problems) = &gate
+        && !problems.is_empty()
+    {
+        for p in problems {
+            eprintln!("REGRESSION: {p}");
+        }
+        bail!(
+            "{} metric(s) dropped more than {} versus baseline",
+            problems.len(),
+            args.max_drop
+        );
+    }
     if let Some(path) = &args.json {
         report::write_json(&rep, path)?;
         println!("\nReport written to {}", path.display());
     }
-    if let Some(path) = &args.baseline {
-        let base = report::read_json(path)?;
-        let problems = report::compare_baseline(&rep, &base, args.max_drop);
-        if problems.is_empty() {
-            println!("Baseline gate: OK (max drop {})", args.max_drop);
-        } else {
-            for p in &problems {
-                eprintln!("REGRESSION: {p}");
-            }
-            bail!(
-                "{} metric(s) dropped more than {} versus baseline",
-                problems.len(),
-                args.max_drop
-            );
-        }
+    if gate.is_some() {
+        println!("Baseline gate: OK (max drop {})", args.max_drop);
     }
     Ok(())
 }

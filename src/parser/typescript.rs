@@ -205,7 +205,12 @@ fn extract_imports(result: &mut ParseResult, root: TsNode, source: &[u8], file_i
 fn string_literal(node: TsNode, source: &[u8]) -> Option<String> {
     match node.kind() {
         "string" => {}
-        "template_string" if node.named_child_count() == 0 => {}
+        // Template text is a named `string_fragment` child; only `${…}`
+        // substitutions make the specifier dynamic.
+        "template_string"
+            if !(0..node.named_child_count())
+                .filter_map(|i| node.named_child(i as u32))
+                .any(|c| c.kind() == "template_substitution") => {}
         _ => return None,
     }
     let raw = node_text(node, source);
@@ -284,6 +289,14 @@ const notStatic = require(name);
             targets,
             vec!["jsmod:../b/c.js", "jsmod:./x", "jsmod:./y", "jsmod:./z", "jsmod:fs"]
         );
+    }
+
+    #[test]
+    fn test_template_literal_specifiers() {
+        let src = "async function f() {\n  await import(`./t1`);\n  require(`./t2`);\n  await import(`./t/${name}`);\n}\n";
+        let mut targets = import_targets(src);
+        targets.sort();
+        assert_eq!(targets, vec!["jsmod:./t1", "jsmod:./t2"]);
     }
 
     #[test]

@@ -13,7 +13,7 @@ use crate::graph::KnowledgeGraph;
 use common::CommunityMap;
 use leiden::{leiden as run_leiden, leiden_subgraph};
 use louvain::{louvain as run_louvain, louvain_subgraph};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Oversized threshold: communities > max(10, 25% of total nodes) get split.
 const MIN_OVERSIZED_THRESHOLD: usize = 10;
@@ -21,6 +21,9 @@ const OVERSIZED_FRACTION: f64 = 0.25;
 
 /// Tiny threshold: communities < this size are merged into their best neighbor.
 const MIN_MERGE_SIZE: usize = 3;
+/// Rounds of tiny-community merging; a merged community can itself still be
+/// tiny and be absorbed in the next round.
+const MAX_MERGE_ROUNDS: usize = 3;
 
 /// Run community detection on the graph and apply community IDs to all nodes.
 /// Uses Leiden as primary algorithm; falls back to Louvain if Leiden
@@ -71,22 +74,33 @@ fn split_oversized(graph: &KnowledgeGraph, communities: &mut CommunityMap) {
     let total_nodes = communities.len();
     let threshold = MIN_OVERSIZED_THRESHOLD.max((total_nodes as f64 * OVERSIZED_FRACTION) as usize);
 
-    // Group nodes by community (sorted for determinism).
-    let mut comm_nodes: HashMap<u32, Vec<String>> = HashMap::new();
-    for (node_id, &comm_id) in communities.iter() {
-        comm_nodes.entry(comm_id).or_default().push(node_id.clone());
+    // Count sizes first; only oversized communities need their node lists.
+    let mut sizes: HashMap<u32, usize> = HashMap::new();
+    for &comm_id in communities.values() {
+        *sizes.entry(comm_id).or_insert(0) += 1;
     }
-    let mut oversized: Vec<(u32, Vec<String>)> = comm_nodes
-        .into_iter()
-        .filter(|(_, nodes)| nodes.len() > threshold)
-        .collect();
-    if oversized.is_empty() {
+    let mut oversized_ids: Vec<u32> =
+        sizes.into_iter().filter(|&(_, n)| n > threshold).map(|(c, _)| c).collect();
+    if oversized_ids.is_empty() {
         return;
     }
-    oversized.sort_by_key(|(id, _)| *id);
-    for (_, nodes) in &mut oversized {
-        nodes.sort_unstable();
+    oversized_ids.sort_unstable();
+    let mut comm_nodes: HashMap<u32, Vec<String>> =
+        oversized_ids.iter().map(|&c| (c, Vec::new())).collect();
+    for (node_id, comm_id) in communities.iter() {
+        if let Some(nodes) = comm_nodes.get_mut(comm_id) {
+            nodes.push(node_id.clone());
+        }
     }
+    // Sorted for determinism.
+    let oversized: Vec<(u32, Vec<String>)> = oversized_ids
+        .into_iter()
+        .map(|c| {
+            let mut nodes = comm_nodes.remove(&c).unwrap_or_default();
+            nodes.sort_unstable();
+            (c, nodes)
+        })
+        .collect();
 
     let splits: Vec<Option<CommunityMap>> = oversized
         .par_iter()
@@ -131,24 +145,19 @@ fn split_oversized(graph: &KnowledgeGraph, communities: &mut CommunityMap) {
 /// a round are followed through a redirect table so chains resolve correctly.
 /// Runs `renumber_communities()` at the end for deterministic ordering.
 fn merge_tiny_communities(graph: &KnowledgeGraph, communities: &mut CommunityMap) {
-    use petgraph::visit::{EdgeRef, IntoEdgeReferences, NodeIndexable};
+    use petgraph::visit::{EdgeRef, IntoEdgeReferences};
 
-    let inner = graph.inner();
     let mut ids: Vec<String> = communities.keys().cloned().collect();
     ids.sort_unstable();
-    let mut pos = vec![usize::MAX; inner.node_bound()];
-    for (i, id) in ids.iter().enumerate() {
-        if let Some(idx) = graph.get_node_index(id) {
-            pos[idx.index()] = i;
-        }
-    }
-    let edges: Vec<(usize, usize, f64)> = inner
+    let pos = common::node_positions(graph, &ids);
+    let edges: Vec<(usize, usize, f64)> = graph
+        .inner()
         .edge_references()
         .filter_map(|e| {
             let a = pos[e.source().index()];
             let b = pos[e.target().index()];
             (a != usize::MAX && b != usize::MAX && a != b)
-                .then(|| (a, b, e.weight().confidence_score.max(0.1)))
+                .then(|| (a, b, common::edge_weight(e.weight())))
         })
         .collect();
 
@@ -159,21 +168,16 @@ fn merge_tiny_communities(graph: &KnowledgeGraph, communities: &mut CommunityMap
     let max_target_size =
         MIN_OVERSIZED_THRESHOLD.max((ids.len() as f64 * OVERSIZED_FRACTION) as usize);
 
-    fn resolve(redirect: &[u32], mut c: u32) -> u32 {
-        while redirect[c as usize] != c {
-            c = redirect[c as usize];
-        }
-        c
-    }
-
-    for _round in 0..3 {
+    for _round in 0..MAX_MERGE_ROUNDS {
         let mut size = vec![0usize; k];
         for &c in &comm {
             size[c as usize] += 1;
         }
 
         // Neighbor weights for tiny communities, one pass over all edges.
-        let mut neighbor_weights: HashMap<u32, HashMap<u32, f64>> = HashMap::new();
+        // Ordered maps: the per-target sums below are then added in a fixed
+        // order, so float rounding (and tie-breaking) is reproducible.
+        let mut neighbor_weights: BTreeMap<u32, BTreeMap<u32, f64>> = BTreeMap::new();
         for &(a, b, w) in &edges {
             let (ca, cb) = (comm[a], comm[b]);
             if ca == cb {
@@ -187,14 +191,11 @@ fn merge_tiny_communities(graph: &KnowledgeGraph, communities: &mut CommunityMap
             }
         }
 
-        let mut tiny: Vec<u32> = neighbor_weights.keys().copied().collect();
-        tiny.sort_unstable();
-
         let mut redirect: Vec<u32> = (0..k as u32).collect();
-        let mut live = size.clone();
+        let mut live = size;
         let mut merged_any = false;
 
-        for tiny_id in tiny {
+        for (&tiny_id, neighbors) in &neighbor_weights {
             let here = resolve(&redirect, tiny_id);
             let tiny_size = live[here as usize];
             // Skip if something already merged into it and it's no longer tiny.
@@ -202,8 +203,8 @@ fn merge_tiny_communities(graph: &KnowledgeGraph, communities: &mut CommunityMap
                 continue;
             }
 
-            let mut totals: HashMap<u32, f64> = HashMap::new();
-            for (&nb, &w) in &neighbor_weights[&tiny_id] {
+            let mut totals: BTreeMap<u32, f64> = BTreeMap::new();
+            for (&nb, &w) in neighbors {
                 let target = resolve(&redirect, nb);
                 if target != here {
                     *totals.entry(target).or_insert(0.0) += w;
@@ -238,6 +239,14 @@ fn merge_tiny_communities(graph: &KnowledgeGraph, communities: &mut CommunityMap
         }
     }
     renumber_communities(communities);
+}
+
+/// Follow a redirect chain to its root community.
+fn resolve(redirect: &[u32], mut c: u32) -> u32 {
+    while redirect[c as usize] != c {
+        c = redirect[c as usize];
+    }
+    c
 }
 
 /// Renumber communities so largest = 0, next = 1, etc.

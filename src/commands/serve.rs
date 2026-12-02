@@ -90,8 +90,12 @@ pub struct ShortestPathRequest {
     from: String,
     /// Target node ID or label
     to: String,
-    /// Only consider nodes whose source file contains this substring
+    /// Only consider nodes whose source file contains this substring (both endpoints)
     file: Option<String>,
+    /// File substring filter for `from` only (overrides `file`)
+    from_file: Option<String>,
+    /// File substring filter for `to` only (overrides `file`)
+    to_file: Option<String>,
 }
 
 #[derive(serde::Deserialize, schemars::JsonSchema)]
@@ -274,7 +278,9 @@ impl GraphifyServer {
         if req.from.is_empty() || req.to.is_empty() {
             return "Missing required parameters: from, to".to_string();
         }
-        let found = match find_shortest_path(&self.graph, &self.lookup, &req.from, &req.to, req.file.as_deref()) {
+        let from_file = req.from_file.as_deref().or(req.file.as_deref());
+        let to_file = req.to_file.as_deref().or(req.file.as_deref());
+        let found = match find_shortest_path(&self.graph, &self.lookup, &req.from, &req.to, from_file, to_file) {
             Ok(found) => found,
             Err(amb) => return ambiguous_json(&amb),
         };

@@ -7,12 +7,14 @@ use std::path::Path;
 use super::metrics::Reference;
 
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Pair {
     from: String,
     to: String,
 }
 
 #[derive(Debug, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
 struct ExpectedFile {
     #[serde(default)]
     calls: Vec<Pair>,
@@ -32,6 +34,10 @@ fn file_of(s: &str) -> String {
 
 pub fn parse(text: &str) -> anyhow::Result<Reference> {
     let f: ExpectedFile = serde_json::from_str(text).context("invalid expected-edges JSON")?;
+    let extends_len = f.extends.as_ref().map_or(0, Vec::len);
+    if f.calls.is_empty() && f.imports.is_empty() && extends_len == 0 {
+        anyhow::bail!("expected-edges JSON has no calls, imports or extends edges");
+    }
     let mut r = Reference::default();
     let mut add = |pairs: &[Pair], set: &mut std::collections::HashSet<(String, String)>| {
         for p in pairs {
@@ -82,5 +88,18 @@ mod tests {
     #[test]
     fn rejects_bad_json() {
         assert!(parse("not json").is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_keys() {
+        let err = parse(r#"{"call":[{"from":"a.py::f","to":"b.py::g"}]}"#).unwrap_err();
+        assert!(format!("{err:#}").contains("unknown field"));
+        assert!(parse(r#"{"calls":[{"from":"a.py::f","to":"b.py::g","kind":"x"}]}"#).is_err());
+    }
+
+    #[test]
+    fn rejects_empty_reference() {
+        assert!(parse("{}").is_err());
+        assert!(parse(r#"{"calls":[],"imports":[]}"#).is_err());
     }
 }

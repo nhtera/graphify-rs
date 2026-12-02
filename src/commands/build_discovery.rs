@@ -181,7 +181,7 @@ fn matches_ignore_pattern(path: &Path, root: &Path, patterns: &[Pattern]) -> boo
 }
 
 /// Check if a directory entry should be skipped during traversal.
-pub(crate) fn should_skip_dir(entry: &walkdir::DirEntry) -> bool {
+fn should_skip_dir(entry: &walkdir::DirEntry) -> bool {
     if !entry.file_type().is_dir() {
         return false;
     }

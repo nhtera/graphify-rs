@@ -98,7 +98,8 @@ pub struct Report {
 
 fn lang_of(key: &str) -> String {
     let file = split_key(key).0;
-    file.rsplit_once('.').map(|(_, e)| e).unwrap_or("none").to_lowercase()
+    let name = file.rsplit('/').next().unwrap_or(file);
+    name.rsplit_once('.').map(|(_, e)| e).unwrap_or("none").to_lowercase()
 }
 
 fn top_names(counts: HashMap<String, usize>) -> Vec<NameCount> {
@@ -128,13 +129,13 @@ pub fn evaluate(view: &GraphView, r: &Reference, source: &str) -> Report {
 
     // Calls
     let filter_ok = |from: &str| r.caller_filter.as_ref().is_none_or(|f| f.contains(from));
-    let mut conf_of: HashMap<(String, String), String> = HashMap::new();
+    let mut conf_of: HashMap<(String, String), &'static str> = HashMap::new();
     let pred: HashSet<(String, String)> = view
         .calls
         .iter()
         .filter(|c| in_scope(&r.scope_files, &c.from, &c.to) && filter_ok(&c.from))
         .map(|c| {
-            conf_of.insert((c.from.clone(), c.to.clone()), c.confidence.clone());
+            conf_of.insert((c.from.clone(), c.to.clone()), c.confidence.as_str());
             (c.from.clone(), c.to.clone())
         })
         .collect();
@@ -161,10 +162,10 @@ pub fn evaluate(view: &GraphView, r: &Reference, source: &str) -> Report {
         }
         if is_p && !is_t {
             *fp_names.entry(bare_name(&e.1).to_string()).or_default() += 1;
-            let conf = conf_of.get(e).map(String::as_str).unwrap_or("UNKNOWN");
+            let conf = conf_of.get(e).copied().unwrap_or("UNKNOWN");
             groups.entry(format!("confidence:{conf}")).or_default().fp += 1;
         } else if is_p {
-            let conf = conf_of.get(e).map(String::as_str).unwrap_or("UNKNOWN");
+            let conf = conf_of.get(e).copied().unwrap_or("UNKNOWN");
             groups.entry(format!("confidence:{conf}")).or_default().tp += 1;
         } else {
             *fn_names.entry(bare_name(&e.1).to_string()).or_default() += 1;
@@ -200,6 +201,14 @@ pub fn evaluate(view: &GraphView, r: &Reference, source: &str) -> Report {
 mod tests {
     use super::*;
     use crate::commands::eval::graph_view::GraphCall;
+    use crate::graph::Confidence;
+
+    #[test]
+    fn lang_uses_the_file_name_only() {
+        assert_eq!(lang_of("src/a.py::f"), "py");
+        assert_eq!(lang_of("pkg.v2/Makefile::all"), "none");
+        assert_eq!(lang_of("pkg.v2/x.GO::f"), "go");
+    }
 
     fn pair(a: &str, b: &str) -> (String, String) {
         (a.to_string(), b.to_string())
@@ -218,15 +227,17 @@ mod tests {
     fn evaluate_calls_and_scope() {
         let view = GraphView {
             calls: vec![
-                GraphCall { from: "a.py::f".into(), to: "a.py::g".into(), confidence: "EXTRACTED".into() },
-                GraphCall { from: "a.py::f".into(), to: "b.py::h".into(), confidence: "INFERRED".into() },
+                GraphCall { from: "a.py::f".into(), to: "a.py::g".into(), confidence: Confidence::Extracted },
+                GraphCall { from: "a.py::f".into(), to: "b.py::h".into(), confidence: Confidence::Inferred },
                 // out of scope (c.py not in reference files)
-                GraphCall { from: "a.py::f".into(), to: "c.py::z".into(), confidence: "INFERRED".into() },
+                GraphCall { from: "a.py::f".into(), to: "c.py::z".into(), confidence: Confidence::Inferred },
             ],
             ..Default::default()
         };
-        let mut r = Reference::default();
-        r.scope_files = ["a.py", "b.py"].iter().map(|s| s.to_string()).collect();
+        let mut r = Reference {
+            scope_files: ["a.py", "b.py"].iter().map(|s| s.to_string()).collect(),
+            ..Default::default()
+        };
         r.calls.insert(pair("a.py::f", "a.py::g"));
         r.calls.insert(pair("a.py::g", "b.py::k"));
         let rep = evaluate(&view, &r, "expected");
@@ -243,7 +254,7 @@ mod tests {
     #[test]
     fn caller_filter_applies_to_both_sides() {
         let view = GraphView {
-            calls: vec![GraphCall { from: "a.py::f".into(), to: "a.py::g".into(), confidence: "EXTRACTED".into() }],
+            calls: vec![GraphCall { from: "a.py::f".into(), to: "a.py::g".into(), confidence: Confidence::Extracted }],
             ..Default::default()
         };
         let mut r = Reference::default();

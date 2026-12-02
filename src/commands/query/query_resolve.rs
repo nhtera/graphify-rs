@@ -12,7 +12,8 @@ use petgraph::Direction;
 use petgraph::stable_graph::NodeIndex;
 use petgraph::visit::EdgeRef;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{BTreeMap, HashMap};
 
 /// Outcome of resolving a name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,7 +81,7 @@ impl Ambiguous {
     pub fn message(&self) -> String {
         format!(
             "'{n}' is ambiguous ({} matches). Disambiguate with `<file>::{n}`, `<file>:<line>`, \
-             `Type.{n}`, the exact node ID, or the --file option.",
+             `Type.{n}`, the exact node ID, or the --file option (--from-file/--to-file for path and why).",
             self.candidates.len(),
             n = self.name,
         )
@@ -176,15 +177,32 @@ pub fn candidate(graph: &KnowledgeGraph, idx: NodeIndex) -> Option<Candidate> {
     })
 }
 
-fn normalize_path(p: &str) -> String {
-    p.replace('\\', "/").trim_start_matches("./").to_string()
+/// `/`-separated path without a leading `./`; borrows when already clean.
+fn normalize_path(p: &str) -> Cow<'_, str> {
+    if p.contains('\\') {
+        Cow::Owned(p.replace('\\', "/").trim_start_matches("./").to_string())
+    } else {
+        Cow::Borrowed(p.trim_start_matches("./"))
+    }
 }
 
-/// Exact relative path, or suffix match on path components.
-fn file_matches(source_file: &str, wanted: &str) -> bool {
-    let s = normalize_path(source_file);
-    let w = normalize_path(wanted);
-    !w.is_empty() && (s == w || s.ends_with(&format!("/{w}")))
+/// Matches a source file by exact relative path, or by a suffix on path
+/// components (`b.go` matches `pkg/b.go`). The wanted path is normalized once.
+struct FileMatcher {
+    exact: String,
+    suffix: String,
+}
+
+impl FileMatcher {
+    fn new(wanted: &str) -> Option<Self> {
+        let exact = normalize_path(wanted).into_owned();
+        (!exact.is_empty()).then(|| Self { suffix: format!("/{exact}"), exact })
+    }
+
+    fn matches(&self, source_file: &str) -> bool {
+        let s = normalize_path(source_file);
+        s == self.exact || s.ends_with(&self.suffix)
+    }
 }
 
 fn node_file(graph: &KnowledgeGraph, idx: NodeIndex) -> Option<&str> {
@@ -222,19 +240,21 @@ pub fn resolve_nodes(
         return Resolution::Unique(idx);
     }
 
-    let mut found: Vec<NodeIndex> = if let Some((f, sym)) = name
+    let by_label = |key: &str| -> Vec<NodeIndex> {
+        lookup.by_name.get(&key.to_lowercase()).cloned().unwrap_or_default()
+    };
+    let structured: Vec<NodeIndex> = if let Some((f, sym)) = name
         .split_once("::")
         .filter(|(f, s)| (f.contains('.') || f.contains('/')) && !s.is_empty())
     {
-        // file::name or file::Type.method
-        lookup
-            .by_name
-            .get(&sym.to_lowercase())
-            .into_iter()
-            .flatten()
-            .copied()
-            .filter(|&i| node_file(graph, i).is_some_and(|sf| file_matches(sf, f)))
-            .collect()
+        // file::name, file::Type.method, or file::Type::method.
+        match FileMatcher::new(f) {
+            Some(m) => by_label(&sym.replace("::", "."))
+                .into_iter()
+                .filter(|&i| node_file(graph, i).is_some_and(|sf| m.matches(sf)))
+                .collect(),
+            None => vec![],
+        }
     } else if let Some((f, line)) = name
         .rsplit_once(':')
         .and_then(|(f, l)| Some((f, l.parse::<usize>().ok()?)))
@@ -242,39 +262,47 @@ pub fn resolve_nodes(
     {
         resolve_line(graph, f, line)
     } else {
-        lookup
-            .by_name
-            .get(&name.to_lowercase())
-            .cloned()
-            .unwrap_or_default()
+        vec![]
     };
+    // A structured form that finds nothing may still be a plain label
+    // (`host:8080`, `config.v2::Item`).
+    let mut found = if structured.is_empty() { by_label(name) } else { structured };
 
     if let Some(sub) = file.filter(|s| !s.is_empty()) {
         let sub = normalize_path(sub);
-        found.retain(|&i| node_file(graph, i).is_some_and(|sf| normalize_path(sf).contains(&sub)));
+        found.retain(|&i| node_file(graph, i).is_some_and(|sf| normalize_path(sf).contains(sub.as_ref())));
     }
     finish(graph, found)
 }
 
-/// Symbols in `file` defined exactly at `line`, else the nearest at or before it.
+/// For every file matching `file`, the symbols defined exactly at `line`,
+/// else the nearest ones before it. Several matching files give several
+/// candidates, so an ambiguous path is reported as ambiguous.
 fn resolve_line(graph: &KnowledgeGraph, file: &str, line: usize) -> Vec<NodeIndex> {
-    let in_file: Vec<(NodeIndex, usize)> = graph
-        .node_indices()
-        .into_iter()
-        .filter(|&i| {
-            !is_file_node(graph, i) && node_file(graph, i).is_some_and(|sf| file_matches(sf, file))
-        })
-        .filter_map(|i| Some((i, node_line(graph, i)?)))
-        .collect();
-    let best = in_file.iter().map(|&(_, l)| l).filter(|&l| l <= line).max();
-    match best {
-        Some(b) => in_file
-            .iter()
-            .filter(|&&(_, l)| l == b)
-            .map(|&(i, _)| i)
-            .collect(),
-        None => vec![],
+    let Some(m) = FileMatcher::new(file) else {
+        return vec![];
+    };
+    // source file -> (best line so far, nodes at that line)
+    let mut best: BTreeMap<&str, (usize, Vec<NodeIndex>)> = BTreeMap::new();
+    for i in graph.node_indices() {
+        if is_file_node(graph, i) {
+            continue;
+        }
+        let Some(sf) = node_file(graph, i).filter(|sf| m.matches(sf)) else {
+            continue;
+        };
+        let Some(l) = node_line(graph, i).filter(|&l| l <= line) else {
+            continue;
+        };
+        let slot = best.entry(sf).or_insert((l, Vec::new()));
+        if l > slot.0 {
+            *slot = (l, Vec::new());
+        }
+        if l == slot.0 {
+            slot.1.push(i);
+        }
     }
+    best.into_values().flat_map(|(_, v)| v).collect()
 }
 
 /// Resolve to exactly one node: `Ok(None)` when not found, `Err` when ambiguous.
@@ -428,6 +456,46 @@ mod tests {
         assert_eq!(
             resolve_nodes(&g, &l, "syncPod", Some("zzz")),
             Resolution::NotFound
+        );
+    }
+
+    #[test]
+    fn file_line_is_resolved_per_matching_file() {
+        let mut g = graph();
+        g.add_node(node("x_b_go", "x/b.go", "x/b.go", None));
+        g.add_node(node("x_b_fn", "otherFn", "x/b.go", Some("L12")));
+        let l = NodeLookup::new(&g);
+        // `b.go` matches pkg/b.go (nearest L20) and x/b.go (nearest L12).
+        assert_eq!(
+            resolve_nodes(&g, &l, "b.go:25", None),
+            Resolution::Ambiguous(vec![idx(&g, "b_sync"), idx(&g, "x_b_fn")])
+        );
+        assert_eq!(
+            resolve_nodes(&g, &l, "x/b.go:25", None),
+            Resolution::Unique(idx(&g, "x_b_fn"))
+        );
+    }
+
+    #[test]
+    fn structured_forms_fall_back_to_plain_labels() {
+        let mut g = graph();
+        g.add_node(node("host", "host:8080", "cfg/app.yaml", Some("L1")));
+        g.add_node(node("item", "config.v2::Item", "cfg/app.yaml", Some("L2")));
+        g.add_node(node("rs_file", "src/lib.rs", "src/lib.rs", None));
+        g.add_node(node("foo", "Foo", "src/lib.rs", Some("L3")));
+        g.add_node(node("foo_bar", "bar", "src/lib.rs", Some("L4")));
+        contains(&mut g, "rs_file", "foo");
+        contains(&mut g, "foo", "foo_bar");
+        let l = NodeLookup::new(&g);
+        assert_eq!(resolve_nodes(&g, &l, "host:8080", None), Resolution::Unique(idx(&g, "host")));
+        assert_eq!(
+            resolve_nodes(&g, &l, "config.v2::Item", None),
+            Resolution::Unique(idx(&g, "item"))
+        );
+        // Rust-style path after the file: `Foo::bar` means `Foo.bar`.
+        assert_eq!(
+            resolve_nodes(&g, &l, "src/lib.rs::Foo::bar", None),
+            Resolution::Unique(idx(&g, "foo_bar"))
         );
     }
 }

@@ -4,7 +4,7 @@
 //! Call graph needs the full symbol table (all files parsed), so it runs
 //! as a 2nd pass in build.rs after per-file AST extraction.
 
-use crate::graph::{Confidence, Edge, EdgeKind, KnowledgeGraph, Node, NodeKind};
+use crate::graph::{Confidence, Edge, EdgeKind, KnowledgeGraph, Node, NodeKind, file_node_id};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use tree_sitter::{Language, Parser};
@@ -78,19 +78,33 @@ fn language_for_ext(ext: &str) -> Option<Language> {
 ///
 /// Returns the number of `Calls` edges added.
 pub fn resolve_calls(graph: &mut KnowledgeGraph, root: &Path) -> usize {
-    // 1. Build symbol table: lowercase label -> Vec<(node_id, source_file)>
-    //    Multiple symbols can share the same name (e.g., parse() in different files).
-    let mut symbol_table: HashMap<String, Vec<(String, Option<String>)>> = HashMap::new();
+    // 1. Build symbol tables per language family:
+    //    family -> lowercase label -> Vec<(node_id, source_file)>.
+    //    A call can only target a symbol in a compatible language (a Python
+    //    call never resolves to a Go function of the same name). Multiple
+    //    symbols can share the same name (e.g., parse() in different files).
+    let mut symbol_tables: HashMap<String, SymbolTable> = HashMap::new();
     for node in graph.inner().node_weights() {
-        if node.kind == NodeKind::Code {
-            symbol_table
-                .entry(node.label.to_lowercase())
-                .or_default()
-                .push((node.id.clone(), node.source_file.clone()));
+        if node.kind != NodeKind::Code {
+            continue;
         }
+        let Some(ext) = node
+            .source_file
+            .as_deref()
+            .and_then(|f| Path::new(f).extension())
+            .and_then(|e| e.to_str())
+        else {
+            continue;
+        };
+        symbol_tables
+            .entry(language_family(ext).to_string())
+            .or_default()
+            .entry(node.label.to_lowercase())
+            .or_default()
+            .push((node.id.clone(), node.source_file.clone()));
     }
 
-    if symbol_table.is_empty() {
+    if symbol_tables.is_empty() {
         return 0;
     }
 
@@ -131,6 +145,9 @@ pub fn resolve_calls(graph: &mut KnowledgeGraph, root: &Path) -> usize {
         let Some(lang) = language_for_ext(ext) else {
             continue;
         };
+        let Some(symbol_table) = symbol_tables.get(language_family(ext)) else {
+            continue;
+        };
 
         let content = match std::fs::read(&file_path) {
             Ok(c) => c,
@@ -159,24 +176,9 @@ pub fn resolve_calls(graph: &mut KnowledgeGraph, root: &Path) -> usize {
             };
 
             let callee_lower = callee_name.to_lowercase();
-            let Some(all_candidates) = symbol_table.get(&callee_lower) else {
+            let Some(candidates) = symbol_table.get(&callee_lower) else {
                 continue;
             };
-            // A call can only target a symbol in a compatible language
-            // (a Python call never resolves to a Go function of the same name).
-            let candidates: Vec<(String, Option<String>)> = all_candidates
-                .iter()
-                .filter(|(_, sf)| {
-                    sf.as_deref()
-                        .and_then(|f| Path::new(f).extension().and_then(|e| e.to_str()))
-                        .is_some_and(|e| language_family(e) == language_family(ext))
-                })
-                .cloned()
-                .collect();
-            if candidates.is_empty() {
-                continue;
-            }
-            let candidates = &candidates;
 
             // Resolve ambiguity: prefer same-file symbol, skip if still ambiguous.
             let target_id = resolve_symbol(candidates, source_file);
@@ -238,6 +240,9 @@ pub fn resolve_calls(graph: &mut KnowledgeGraph, root: &Path) -> usize {
 
     edges_added
 }
+
+/// Lowercase symbol label -> candidates as (node id, source file).
+type SymbolTable = HashMap<String, Vec<(String, Option<String>)>>;
 
 /// Group extensions whose code can call each other directly.
 fn language_family(ext: &str) -> &str {
@@ -365,6 +370,42 @@ pub struct UnresolvedImport {
     pub edge: Edge,
 }
 
+/// Add one file's parse result to the graph, as both `build` and `watch` do.
+///
+/// `source_file` values equal to `file_id` are rewritten to the real relative
+/// path. Import and uses edges whose target is not a node yet (module names,
+/// raw `jsmod:` specifiers) are collected in `unresolved` for
+/// [`resolve_cross_file_imports`]. Returns (nodes added, edges added).
+pub fn add_parse_result(
+    graph: &mut KnowledgeGraph,
+    result: super::ParseResult,
+    file_id: &str,
+    rel_path: &str,
+    unresolved: &mut Vec<UnresolvedImport>,
+) -> (usize, usize) {
+    let (mut nodes, mut edges) = (0, 0);
+    for mut node in result.nodes {
+        if node.source_file.as_deref() == Some(file_id) {
+            node.source_file = Some(rel_path.to_string());
+        }
+        graph.add_node(node);
+        nodes += 1;
+    }
+    for (from, to, mut edge) in result.edges {
+        if edge.source_file.as_deref() == Some(file_id) {
+            edge.source_file = Some(rel_path.to_string());
+        }
+        if matches!(edge.kind, EdgeKind::Imports | EdgeKind::ImportsFrom | EdgeKind::Uses)
+            && graph.get_node(&to).is_none()
+        {
+            unresolved.push(UnresolvedImport { from_id: from, target_module: to, edge });
+        } else if graph.add_edge(&from, &to, edge).is_some() {
+            edges += 1;
+        }
+    }
+    (nodes, edges)
+}
+
 /// Resolve cross-file imports for ALL languages by matching `Imports` and
 /// `ImportsFrom` edge targets to known module stems or exported symbols.
 ///
@@ -407,9 +448,7 @@ pub fn resolve_cross_file_imports(
             if let Some(ext) = module_stem_ext(sf) {
                 // Only map file-level nodes (id matches the file_id pattern).
                 // File nodes have id like "api_py", symbols have "api_py_handle_delete".
-                let file_id_pattern = sf
-                    .replace(['/', '\\', '.'], "_")
-                    .to_lowercase();
+                let file_id_pattern = file_node_id(sf);
                 if node.id == file_id_pattern {
                     // "storage.py" → stem "storage" → file node "storage_py"
                     let stem = sf
@@ -424,10 +463,9 @@ pub fn resolve_cross_file_imports(
                         .to_lowercase();
                     module_map.insert(stem.clone(), node.id.clone());
                     if bare_stem != stem {
-                        if bare_map.contains_key(&bare_stem) {
+                        if bare_map.remove(&bare_stem).is_some() {
                             // Collision: two files with same bare name (e.g., src/utils.py + lib/utils.py).
-                            // Remove ambiguous bare stem — force full-path matching.
-                            bare_map.remove(&bare_stem);
+                            // Drop the ambiguous bare stem — force full-path matching.
                             bare_stem_collisions.insert(bare_stem);
                         } else if !bare_stem_collisions.contains(&bare_stem) {
                             bare_map.insert(bare_stem, node.id.clone());
@@ -450,7 +488,7 @@ pub fn resolve_cross_file_imports(
                     .or_default()
                     .insert(entry.0.clone(), entry.1.clone());
                 // Also key by file_node_id (e.g., "validator_py") for import resolution
-                let file_id_key = sf.replace(['/', '\\', '.'], "_").to_lowercase();
+                let file_id_key = file_node_id(sf);
                 symbol_map
                     .entry(file_id_key)
                     .or_default()
@@ -489,7 +527,8 @@ pub fn resolve_cross_file_imports(
         // Uses edges go through symbol-level resolution only (not file-level).
         if *edge_kind == EdgeKind::Uses {
             // Symbol-level: target is "module_symbolname", resolve to actual symbol node.
-            for (stem, file_id) in &module_map {
+            // Unique bare filename stems count too ("utils_helper" for src/utils.py).
+            for (stem, file_id) in module_map.iter().chain(bare_map.iter()) {
                 let prefix = format!("{stem}_");
                 if let Some(symbol_part) = target_id.strip_prefix(&prefix) {
                     if let Some(symbols) = symbol_map.get(file_id.as_str()) {
@@ -610,11 +649,6 @@ fn resolve_js_imports(graph: &mut KnowledgeGraph, root: &Path, imports: &[&Unres
     added
 }
 
-/// Node ID of a file node for a repo-relative path (matches build.rs).
-fn file_node_id(rel_path: &str) -> String {
-    rel_path.replace(['/', '\\', '.'], "_").to_lowercase()
-}
-
 // ---------------------------------------------------------------------------
 // extract_rationale_comments — scan source for NOTE/HACK/TODO/etc.
 // ---------------------------------------------------------------------------
@@ -724,6 +758,50 @@ fn find_nearest_symbol(line: usize, symbols: &[(String, usize)]) -> Option<&str>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn file_node(rel: &str) -> Node {
+        Node {
+            id: file_node_id(rel),
+            label: rel.to_string(),
+            kind: NodeKind::Code,
+            source_file: Some(rel.to_string()),
+            source_location: None,
+            community: None,
+            metadata: HashMap::new(),
+        }
+    }
+
+    /// `from utils import helper` with `src/utils.py` resolves both the file
+    /// import (bare stem, INFERRED) and the symbol-level `Uses` edge.
+    #[test]
+    fn test_bare_stem_import_resolves_uses_edge() {
+        let mut graph = KnowledgeGraph::new();
+        let mut registry = crate::parser::ParserRegistry::new();
+        let mut unresolved = Vec::new();
+        for (rel, src) in [
+            ("src/utils.py", "def helper():\n    return 1\n"),
+            ("main.py", "from utils import helper\n\nhelper()\n"),
+        ] {
+            graph.upsert_node(file_node(rel));
+            let id = file_node_id(rel);
+            let result = registry.parse("py", src.as_bytes(), &id).unwrap();
+            add_parse_result(&mut graph, result, &id, rel, &mut unresolved);
+        }
+        resolve_cross_file_imports(&mut graph, Path::new("."), &unresolved);
+        let edges = graph.edges();
+        let find = |kind: EdgeKind, to: &str| {
+            edges.iter().find(|(f, t, e)| *f == "main_py" && *t == to && e.kind == kind)
+        };
+        let imp = find(EdgeKind::ImportsFrom, "src_utils_py").expect("file import");
+        assert_eq!(imp.2.confidence, Confidence::Inferred);
+        let helper = graph
+            .inner()
+            .node_weights()
+            .find(|n| n.label == "helper()" || n.label == "helper")
+            .map(|n| n.id.clone())
+            .expect("helper symbol");
+        assert!(find(EdgeKind::Uses, &helper).is_some(), "Uses edge to helper was dropped");
+    }
 
     #[test]
     fn test_rationale_extraction() {

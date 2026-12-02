@@ -8,7 +8,7 @@ use crate::commands::build_llm_extraction;
 use crate::commands::build_progress::BuildProgress;
 use crate::config::GlobalConfig;
 use crate::cost_tracker::CostTracker;
-use crate::graph::{EdgeKind, KnowledgeGraph, Node};
+use crate::graph::{EdgeKind, KnowledgeGraph, Node, file_node_id};
 use crate::ingest::cache::{hash_file_contents, IncrementalCache};
 use crate::llm::client::AnthropicClient;
 use crate::llm::gemini::GeminiClient;
@@ -375,10 +375,7 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     // Step 3: Build/update graph skeleton
     for entry in &entries_to_process {
         let relative = entry.path.strip_prefix(&args.path).unwrap_or(&entry.path);
-        let id = relative
-            .to_string_lossy()
-            .replace(['/', '\\', '.'], "_")
-            .to_lowercase();
+        let id = file_node_id(&relative.to_string_lossy());
 
         // Detect academic papers in text-based documents.
         let kind = if entry.kind == crate::graph::NodeKind::Document {
@@ -493,29 +490,31 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
     };
 
     // Step 5b: LLM community labeling (optional — needs API key + --no-labels not set)
-    if !args.no_labels && !args.no_cluster {
-        if let Some(ref client) = llm_client {
-            match crate::llm::labeling::label_communities(&graph, client.as_ref()).await {
-                Ok(labels) if !labels.is_empty() => {
-                    println!("  Labels: {} communities named via LLM", labels.len());
-                    graph.community_labels = labels;
-                }
-                Ok(_) => { /* empty result, keep deterministic labels */ }
-                Err(e) => {
-                    tracing::warn!("Community labeling failed, using defaults: {e}");
-                }
+    if !args.no_labels
+        && !args.no_cluster
+        && let Some(ref client) = llm_client
+    {
+        match crate::llm::labeling::label_communities(&graph, client.as_ref()).await {
+            Ok(labels) if !labels.is_empty() => {
+                println!("  Labels: {} communities named via LLM", labels.len());
+                graph.community_labels = labels;
+            }
+            Ok(_) => { /* empty result, keep deterministic labels */ }
+            Err(e) => {
+                tracing::warn!("Community labeling failed, using defaults: {e}");
             }
         }
     }
 
     // Step 5c: Domain emergence detection — cross-community bridge nodes.
-    let domain_start = Instant::now();
     let domains = if args.no_cluster {
         Vec::new()
     } else {
-        cluster::domain_detection::detect_domains(&graph, 3)
+        let domain_start = Instant::now();
+        let domains = cluster::domain_detection::detect_domains(&graph, 3);
+        tracing::info!("Domain detection took {:.2?}", domain_start.elapsed());
+        domains
     };
-    tracing::info!("Domain detection took {:.2?}", domain_start.elapsed());
     if !domains.is_empty() {
         tracing::info!("{} domains detected", domains.len());
         for domain in &domains {
@@ -573,13 +572,8 @@ pub async fn run(args: BuildArgs) -> anyhow::Result<()> {
 
     for entry in &file_entries {
         let rel = rel_path_key(&entry.path, &args.path);
-        let node_id = entry
-            .path
-            .strip_prefix(&args.path)
-            .unwrap_or(&entry.path)
-            .to_string_lossy()
-            .replace(['/', '\\', '.'], "_")
-            .to_lowercase();
+        let node_id =
+            file_node_id(&entry.path.strip_prefix(&args.path).unwrap_or(&entry.path).to_string_lossy());
         cache.update(&rel, &entry.hash, &node_id);
     }
     cache.save(&cache_path)?;
@@ -704,9 +698,7 @@ fn run_ast_parsing(
     for entry in entries {
         let relative = entry.path.strip_prefix(root).unwrap_or(&entry.path);
         let relative_str = relative.to_string_lossy().to_string();
-        let file_id = relative_str
-            .replace(['/', '\\', '.'], "_")
-            .to_lowercase();
+        let file_id = file_node_id(&relative_str);
 
         let ext = entry
             .path
@@ -727,34 +719,15 @@ fn run_ast_parsing(
         };
 
         if let Some(parse_result) = registry.parse(ext, &content, &file_id) {
-            // Rewrite source_file from file_id to real relative path on nodes
-            for mut node in parse_result.nodes {
-                if node.source_file.as_deref() == Some(&file_id) {
-                    node.source_file = Some(relative_str.clone());
-                }
-                graph.add_node(node);
-                symbols_added += 1;
-            }
-            for (from, to, mut edge) in parse_result.edges {
-                // Rewrite source_file on edges too
-                if edge.source_file.as_deref() == Some(&file_id) {
-                    edge.source_file = Some(relative_str.clone());
-                }
-                // Collect unresolved import/uses edges instead of silently dropping
-                if (edge.kind == EdgeKind::Imports
-                    || edge.kind == EdgeKind::ImportsFrom
-                    || edge.kind == EdgeKind::Uses)
-                    && graph.get_node(&to).is_none()
-                {
-                    unresolved_imports.push(UnresolvedImport {
-                        from_id: from,
-                        target_module: to,
-                        edge,
-                    });
-                } else if graph.add_edge(&from, &to, edge).is_some() {
-                    edges_added += 1;
-                }
-            }
+            let (n, e) = call_graph::add_parse_result(
+                graph,
+                parse_result,
+                &file_id,
+                &relative_str,
+                &mut unresolved_imports,
+            );
+            symbols_added += n;
+            edges_added += e;
         }
     }
 
@@ -791,9 +764,7 @@ fn run_rationale_extraction(
             .strip_prefix(root)
             .unwrap_or(&entry.path);
         let relative_str = relative.to_string_lossy().to_string();
-        let file_id = relative_str
-            .replace(['/', '\\', '.'], "_")
-            .to_lowercase();
+        let file_id = file_node_id(&relative_str);
 
         // Collect symbol line numbers for parent resolution
         // Note: source_file on nodes was rewritten to relative path in run_ast_parsing,

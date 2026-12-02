@@ -5,13 +5,13 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::graph::{EdgeKind, KnowledgeGraph, Node, NodeKind};
+use crate::graph::{Confidence, EdgeKind, KnowledgeGraph, Node, NodeKind};
 
 #[derive(Debug, Clone)]
 pub struct GraphCall {
     pub from: String,
     pub to: String,
-    pub confidence: String,
+    pub confidence: Confidence,
 }
 
 /// A code symbol node (non-file) with its eval key.
@@ -101,17 +101,19 @@ impl GraphView {
             keys.insert(id, key);
         }
 
-        let mut calls: BTreeMap<(String, String), String> = BTreeMap::new();
+        let mut calls: BTreeMap<(String, String), Confidence> = BTreeMap::new();
         let mut imports = BTreeSet::new();
         let mut extends = BTreeSet::new();
         for (f, t, e) in &edges {
             let (Some(fk), Some(tk)) = (keys.get(f), keys.get(t)) else { continue };
             match e.kind {
                 EdgeKind::Calls if fk != tk => {
-                    let conf = format!("{:?}", e.confidence).to_uppercase();
-                    let slot = calls.entry((fk.clone(), tk.clone())).or_insert(conf.clone());
-                    if conf == "EXTRACTED" {
-                        *slot = conf;
+                    // An EXTRACTED edge wins over a weaker duplicate.
+                    let slot = calls
+                        .entry((fk.clone(), tk.clone()))
+                        .or_insert_with(|| e.confidence.clone());
+                    if e.confidence == Confidence::Extracted {
+                        *slot = Confidence::Extracted;
                     }
                 }
                 EdgeKind::ImportsFrom => {

@@ -5,8 +5,10 @@
 //! 2. tsconfig/jsconfig `paths` aliases, from the nearest config (with `extends`);
 //! 3. tsconfig `baseUrl`;
 //! 4. workspace packages (`package.json` `name` inside the repo);
-//! 5. anything else (`react`, `fs`, `vscode`) is an external package and is
-//!    never matched to a repo file.
+//! 5. anything not found by 2–4 (`react`, `fs`, `vscode`) is an external
+//!    package. As in `tsc`, a configured `baseUrl` is tried for bare names
+//!    too, so `import 'vscode'` resolves to `<baseUrl>/vscode.ts` only when
+//!    that file exists.
 //!
 //! Each candidate path is tried as-is, with `.js`→`.ts`-style suffix mapping,
 //! with every known extension appended, and as a directory `index.*`.
@@ -17,8 +19,23 @@ use std::path::Path;
 
 /// Extensions tried when a specifier has none (in TypeScript's order).
 const EXTENSIONS: &[&str] = &[
-    ".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts",
+    ".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".d.mts", ".d.cts",
 ];
+
+/// ESM-style imports of compiled names that point at TypeScript sources
+/// (`./x.js` -> `./x.ts`).
+const JS_TO_TS: &[(&str, &[&str])] = &[
+    (".js", &[".ts", ".tsx", ".d.ts"]),
+    (".jsx", &[".tsx"]),
+    (".mjs", &[".mts", ".d.mts"]),
+    (".cjs", &[".cts", ".d.cts"]),
+];
+
+/// Config files the resolver reads, in priority order within a directory.
+const CONFIG_FILES: &[&str] = &["tsconfig.json", "jsconfig.json"];
+
+/// Longest `extends` chain followed; guards against cycles.
+const MAX_EXTENDS_DEPTH: usize = 8;
 
 /// Outcome of resolving one specifier.
 #[derive(Debug, Clone, PartialEq)]
@@ -59,13 +76,15 @@ pub struct JsModuleResolver {
 
 impl JsModuleResolver {
     /// Build a resolver from the repo's files (repo-relative paths) and the
-    /// tsconfig/jsconfig/package.json files found under `root`.
+    /// tsconfig/jsconfig/package.json files in the directories that hold JS/TS
+    /// files, or in their ancestors. Only those configs can affect resolution,
+    /// and the discovered file set already honours the ignore rules.
     pub fn new(root: &Path, files: impl IntoIterator<Item = String>) -> Self {
         let mut resolver = Self {
-            files: files.into_iter().map(|f| f.replace('\\', "/")).collect(),
+            files: files.into_iter().map(|f| to_slash(&f)).collect(),
             ..Self::default()
         };
-        resolver.scan_configs(root);
+        resolver.load_configs(root);
         resolver
     }
 
@@ -79,45 +98,35 @@ impl JsModuleResolver {
         }
     }
 
-    fn scan_configs(&mut self, root: &Path) {
-        let walker = walkdir::WalkDir::new(root)
-            .into_iter()
-            .filter_entry(|e| e.depth() == 0 || !crate::commands::build_discovery::should_skip_dir(e));
-        for entry in walker.flatten() {
-            if !entry.file_type().is_file() {
-                continue;
+    fn load_configs(&mut self, root: &Path) {
+        let mut dirs: HashSet<&str> = HashSet::new();
+        for f in self.files.iter().filter(|f| EXTENSIONS.iter().any(|e| f.ends_with(e))) {
+            let mut dir = parent_dir(f);
+            while dirs.insert(dir) && !dir.is_empty() {
+                dir = parent_dir(dir);
             }
-            let name = entry.file_name().to_string_lossy();
-            let Ok(rel) = entry.path().strip_prefix(root) else {
-                continue;
-            };
-            let dir = rel
-                .parent()
-                .map(|p| p.to_string_lossy().replace('\\', "/"))
-                .unwrap_or_default();
-            match name.as_ref() {
-                "tsconfig.json" | "jsconfig.json" => {
-                    // tsconfig.json wins over jsconfig.json in the same dir.
-                    if name == "jsconfig.json" && self.configs.contains_key(&dir) {
-                        continue;
-                    }
-                    if let Some(cfg) = load_tsconfig(root, rel, 0) {
-                        self.configs.insert(dir, cfg);
-                    }
-                }
-                "package.json" => {
-                    if let Some((pkg_name, pkg)) = load_package(root, rel, &dir) {
-                        self.packages.entry(pkg_name).or_insert(pkg);
-                    }
-                }
-                _ => {}
+        }
+        let mut dirs: Vec<String> = dirs.into_iter().map(str::to_string).collect();
+        dirs.sort();
+        for dir in dirs {
+            if let Some(cfg) = CONFIG_FILES.iter().find_map(|name| {
+                let rel = join(&dir, name);
+                root.join(&rel).is_file().then(|| load_tsconfig(root, &rel, 0)).flatten()
+            }) {
+                self.configs.insert(dir.clone(), cfg);
+            }
+            let pkg_json = join(&dir, "package.json");
+            if root.join(&pkg_json).is_file()
+                && let Some((name, pkg)) = load_package(root, &pkg_json, &dir)
+            {
+                self.packages.entry(name).or_insert(pkg);
             }
         }
     }
 
     /// Resolve `spec` as imported from the repo-relative file `importer`.
     pub fn resolve(&self, importer: &str, spec: &str) -> JsResolution {
-        let importer = importer.replace('\\', "/");
+        let importer = to_slash(importer);
         let importer_dir = parent_dir(&importer);
 
         // 1. Relative specifiers.
@@ -167,17 +176,16 @@ impl JsModuleResolver {
     }
 
     fn resolve_workspace(&self, spec: &str) -> Option<String> {
-        // Package name is `@scope/name` or `name`.
-        let mut parts = spec.splitn(3, '/');
-        let first = parts.next()?;
-        let (name, rest) = if first.starts_with('@') {
-            let second = parts.next()?;
-            (format!("{first}/{second}"), parts.next().unwrap_or(""))
+        // Package name is `@scope/name` or `name`; the rest is a subpath.
+        let name_len = if spec.starts_with('@') {
+            let scope_end = spec.find('/')?;
+            spec[scope_end + 1..].find('/').map_or(spec.len(), |i| scope_end + 1 + i)
         } else {
-            let rest = spec.strip_prefix(first).unwrap_or("").trim_start_matches('/');
-            (first.to_string(), rest)
+            spec.find('/').unwrap_or(spec.len())
         };
-        let pkg = self.packages.get(&name)?;
+        let (name, rest) = spec.split_at(name_len);
+        let rest = rest.trim_start_matches('/');
+        let pkg = self.packages.get(name)?;
 
         if rest.is_empty() {
             let defaults = [join(&pkg.dir, "src/index"), join(&pkg.dir, "index")];
@@ -197,35 +205,26 @@ impl JsModuleResolver {
         if self.files.contains(path) {
             return Some(path.to_string());
         }
-        // ESM-style `.js` imports that point at TypeScript sources.
-        for (js, ts_variants) in [
-            (".js", &[".ts", ".tsx", ".d.ts"][..]),
-            (".jsx", &[".tsx"][..]),
-            (".mjs", &[".mts", ".d.mts"][..]),
-            (".cjs", &[".cts", ".d.cts"][..]),
-        ] {
-            if let Some(stem) = path.strip_suffix(js) {
-                for ts in ts_variants {
-                    let candidate = format!("{stem}{ts}");
-                    if self.files.contains(&candidate) {
-                        return Some(candidate);
-                    }
-                }
+        // One buffer for every probe: `<prefix><suffix>`.
+        let mut buf = String::with_capacity(path.len() + 12);
+        let mut probe = |prefix: &str, suffix: &str| {
+            buf.clear();
+            buf.push_str(prefix);
+            buf.push_str(suffix);
+            self.files.contains(buf.as_str()).then(|| buf.clone())
+        };
+        for (js, ts_variants) in JS_TO_TS {
+            if let Some(stem) = path.strip_suffix(js)
+                && let Some(hit) = ts_variants.iter().find_map(|ts| probe(stem, ts))
+            {
+                return Some(hit);
             }
         }
-        for ext in EXTENSIONS {
-            let candidate = format!("{path}{ext}");
-            if self.files.contains(&candidate) {
-                return Some(candidate);
-            }
+        if let Some(hit) = EXTENSIONS.iter().find_map(|ext| probe(path, ext)) {
+            return Some(hit);
         }
-        for ext in EXTENSIONS {
-            let candidate = format!("{path}/index{ext}");
-            if self.files.contains(&candidate) {
-                return Some(candidate);
-            }
-        }
-        None
+        let index = format!("{path}/index");
+        EXTENSIONS.iter().find_map(|ext| probe(&index, ext))
     }
 }
 
@@ -251,7 +250,7 @@ fn resolve_paths_alias(
             None => {}
         }
     }
-    matches.sort_by(|a, b| b.0.cmp(&a.0));
+    matches.sort_by_key(|m| std::cmp::Reverse(m.0));
     matches.into_iter().find_map(|(_, targets, captured)| {
         targets
             .iter()
@@ -259,42 +258,60 @@ fn resolve_paths_alias(
     })
 }
 
-/// Load a tsconfig/jsconfig and the configs it `extends` (relative paths only).
-fn load_tsconfig(root: &Path, rel: &Path, depth: usize) -> Option<TsConfig> {
-    if depth > 8 {
+/// Read a JSON(C) config file, tolerating a UTF-8 BOM. Failures are logged
+/// and yield `None`.
+fn read_json(root: &Path, rel: &str, jsonc: bool) -> Option<serde_json::Value> {
+    let content = match std::fs::read_to_string(root.join(rel)) {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::debug!("skipping {rel}: {e}");
+            return None;
+        }
+    };
+    let content = content.strip_prefix('\u{feff}').unwrap_or(&content);
+    let parsed = if jsonc {
+        serde_json::from_str(&strip_jsonc(content))
+    } else {
+        serde_json::from_str(content)
+    };
+    match parsed {
+        Ok(v) => Some(v),
+        Err(e) => {
+            tracing::warn!("skipping {rel}: not valid JSON ({e})");
+            None
+        }
+    }
+}
+
+/// Load a tsconfig/jsconfig (repo-relative path) and the configs it
+/// `extends` (relative paths only).
+fn load_tsconfig(root: &Path, rel: &str, depth: usize) -> Option<TsConfig> {
+    if depth > MAX_EXTENDS_DEPTH {
         return None;
     }
-    let content = std::fs::read_to_string(root.join(rel)).ok()?;
-    let json: serde_json::Value = serde_json::from_str(&strip_jsonc(&content)).ok()?;
-    let dir = rel
-        .parent()
-        .map(|p| p.to_string_lossy().replace('\\', "/"))
-        .unwrap_or_default();
+    let json = read_json(root, rel, true)?;
+    let dir = parent_dir(rel);
 
     let mut cfg = TsConfig::default();
     if let Some(ext) = json.get("extends").and_then(|v| v.as_str())
         && (ext.starts_with("./") || ext.starts_with("../"))
     {
-        let mut parent = join(&dir, ext);
+        let mut parent = join(dir, ext);
         if !parent.ends_with(".json") {
             parent.push_str(".json");
         }
-        if let Some(base) = load_tsconfig(root, Path::new(&parent), depth + 1) {
+        if let Some(base) = load_tsconfig(root, &parent, depth + 1) {
             cfg = base;
         }
     }
 
     let options = json.get("compilerOptions");
-    let base_url = options
-        .and_then(|o| o.get("baseUrl"))
-        .and_then(|v| v.as_str())
-        .map(|b| join(&dir, b));
-    if base_url.is_some() {
-        cfg.base_url = base_url;
+    if let Some(base) = options.and_then(|o| o.get("baseUrl")).and_then(|v| v.as_str()) {
+        cfg.base_url = Some(join(dir, base));
     }
     if let Some(paths) = options.and_then(|o| o.get("paths")).and_then(|v| v.as_object()) {
         // `paths` targets resolve against baseUrl, or the config's own dir.
-        let anchor = cfg.base_url.clone().unwrap_or_else(|| dir.clone());
+        let anchor = cfg.base_url.clone().unwrap_or_else(|| dir.to_string());
         cfg.paths = paths
             .iter()
             .map(|(pattern, targets)| {
@@ -315,9 +332,8 @@ fn load_tsconfig(root: &Path, rel: &Path, depth: usize) -> Option<TsConfig> {
 }
 
 /// Read a workspace `package.json` (name + entry fields).
-fn load_package(root: &Path, rel: &Path, dir: &str) -> Option<(String, WorkspacePackage)> {
-    let content = std::fs::read_to_string(root.join(rel)).ok()?;
-    let json: serde_json::Value = serde_json::from_str(&content).ok()?;
+fn load_package(root: &Path, rel: &str, dir: &str) -> Option<(String, WorkspacePackage)> {
+    let json = read_json(root, rel, false)?;
     let name = json.get("name")?.as_str()?.to_string();
     let entries = ["types", "typings", "module", "main", "source"]
         .iter()
@@ -336,16 +352,19 @@ fn strip_jsonc(input: &str) -> String {
     while i < bytes.len() {
         let c = bytes[i];
         if in_string {
-            out.push(c as char);
-            if c == b'\\' && i + 1 < bytes.len() {
-                out.push(bytes[i + 1] as char);
-                i += 2;
-                continue;
-            }
-            if c == b'"' {
+            // Copy whole UTF-8 characters; an escape copies the next one too.
+            let mut chars = input[i..].chars();
+            let ch = chars.next().unwrap_or(' ');
+            out.push(ch);
+            i += ch.len_utf8();
+            if ch == '\\'
+                && let Some(next) = chars.next()
+            {
+                out.push(next);
+                i += next.len_utf8();
+            } else if ch == '"' {
                 in_string = false;
             }
-            i += 1;
             continue;
         }
         match (c, bytes.get(i + 1)) {
@@ -396,6 +415,11 @@ fn next_significant(mut rest: &str) -> Option<char> {
             return rest.chars().next();
         }
     }
+}
+
+/// `path` with `/` separators.
+fn to_slash(path: &str) -> String {
+    path.replace('\\', "/")
 }
 
 /// Parent directory of a `/`-separated path ("" for top-level files).
@@ -559,5 +583,55 @@ mod tests {
             strip_jsonc(r#"{"a": "http://x", /* c */ "b": [1,2,],}"#),
             r#"{"a": "http://x",  "b": [1,2]}"#
         );
+    }
+
+    #[test]
+    fn test_strip_jsonc_keeps_non_ascii_strings() {
+        let src = "{\"paths\": {\"@c/*\": [\"src/café/日本/*\"]}, // ü\n \"x\": \"\\\"é\"}";
+        let v: serde_json::Value = serde_json::from_str(&strip_jsonc(src)).unwrap();
+        assert_eq!(v["paths"]["@c/*"][0], "src/café/日本/*");
+        assert_eq!(v["x"], "\"é");
+    }
+
+    #[test]
+    fn test_tsconfig_with_bom_and_non_ascii_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(
+            root.join("tsconfig.json"),
+            "\u{feff}{ \"compilerOptions\": { \"paths\": { \"@c/*\": [\"src/café/*\"] } } }",
+        )
+        .unwrap();
+        let r = JsModuleResolver::new(root, ["src/café/x.ts".to_string(), "main.ts".to_string()]);
+        assert_eq!(r.resolve("main.ts", "@c/x"), file("src/café/x.ts", Confidence::Inferred));
+    }
+
+    #[test]
+    fn test_configs_come_from_the_file_set_not_a_walk() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        // A config under a directory with no discovered JS/TS files (e.g. an
+        // ignored folder) must not be loaded.
+        std::fs::create_dir_all(root.join("ignored")).unwrap();
+        std::fs::write(
+            root.join("ignored/package.json"),
+            r#"{"name": "ghost", "main": "index.ts"}"#,
+        )
+        .unwrap();
+        std::fs::write(root.join("ignored/index.ts"), "").unwrap();
+        let r = JsModuleResolver::new(root, ["main.ts".to_string()]);
+        assert!(r.packages.is_empty());
+    }
+
+    /// TypeScript itself tries `baseUrl` for bare specifiers before
+    /// node_modules, so a repo file that matches wins (as in tsc).
+    #[test]
+    fn test_base_url_applies_to_bare_names_like_tsc() {
+        let r = JsModuleResolver::from_parts(
+            &["src/vscode.ts"],
+            vec![("", TsConfig { base_url: Some("src".into()), paths: vec![] })],
+        );
+        assert_eq!(r.resolve("src/a.ts", "vscode"), file("src/vscode.ts", Confidence::Inferred));
+        assert_eq!(r.resolve("src/a.ts", "react"), JsResolution::External);
     }
 }

@@ -128,3 +128,67 @@ fn test_eval_missing_graph_fails() {
     let dir = TempDir::new().unwrap();
     eval_cmd(dir.path()).assert().failure();
 }
+
+/// `--json X --baseline X` must gate against the old contents of X, not the
+/// freshly written report (finding: report overwrote the baseline first).
+#[test]
+fn test_eval_same_json_and_baseline_gates_against_old_file() {
+    let (dir, out) = build_fixture();
+    let report = dir.path().join("report.json");
+    eval_cmd(&out)
+        .args(["--json", report.to_str().unwrap()])
+        .assert()
+        .success();
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
+    v["kinds"]["calls"]["precision"] = serde_json::json!(2.0);
+    let degraded = v.to_string();
+    std::fs::write(&report, &degraded).unwrap();
+
+    eval_cmd(&out)
+        .args([
+            "--json",
+            report.to_str().unwrap(),
+            "--baseline",
+            report.to_str().unwrap(),
+        ])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("REGRESSION"));
+    // A failed gate must not replace the baseline.
+    assert_eq!(std::fs::read_to_string(&report).unwrap(), degraded);
+}
+
+#[test]
+fn test_eval_baseline_reference_mismatch_fails() {
+    let (dir, out) = build_fixture();
+    let report = dir.path().join("report.json");
+    eval_cmd(&out)
+        .args(["--json", report.to_str().unwrap()])
+        .assert()
+        .success();
+    let mut v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
+    v["reference"] = serde_json::json!("scip");
+    std::fs::write(&report, v.to_string()).unwrap();
+    eval_cmd(&out)
+        .args(["--baseline", report.to_str().unwrap()])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("reference"));
+}
+
+#[test]
+fn test_eval_rejects_invalid_max_drop_and_sample() {
+    let (_dir, out) = build_fixture();
+    for bad in ["nan", "-0.1", "1.5", "inf"] {
+        eval_cmd(&out).args(["--max-drop", bad]).assert().failure();
+    }
+    // --sample needs --scip.
+    eval_cmd(&out).args(["--sample", "10"]).assert().failure();
+    cmd()
+        .args(["eval", "--scip", "missing.scip", "--sample", "0"])
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("sample"));
+}

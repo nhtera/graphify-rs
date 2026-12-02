@@ -3,10 +3,9 @@
 use crate::graph::KnowledgeGraph;
 use std::path::Path;
 
-/// Export graph as JSON to the given path.
-/// Reuses the graph's built-in `save_to_json` which produces
-/// `{ directed, nodes, edges }` matching NetworkX node-link format.
+/// Export graph as pretty-printed JSON to the given path, in the
+/// `{ directed, nodes, edges }` NetworkX node-link format. Unlike the
+/// `graph.json` data file (compact by default), an export is meant to be read.
 pub fn export(graph: &KnowledgeGraph, output: &Path) -> anyhow::Result<()> {
-    graph.save_to_json(output)?;
-    Ok(())
+    graph.save_to_json_with(output, true)
 }

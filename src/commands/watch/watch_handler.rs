@@ -8,6 +8,7 @@ use crate::commands::build_llm_extraction;
 use crate::graph::{KnowledgeGraph, Node};
 use crate::llm::{ExtractionMode, LlmClient};
 use crate::parser::ParserRegistry;
+use crate::parser::call_graph;
 use super::watch_events::{ChangeKind, is_code_file, is_non_code_file};
 use std::path::Path;
 use std::time::Instant;
@@ -39,6 +40,10 @@ pub(super) async fn handle_changes(
             has_non_code = true;
         }
     }
+
+    // Import edges whose targets are not nodes yet; resolved after all
+    // changes are applied, exactly as in a full build.
+    let mut unresolved_imports = Vec::new();
 
     // Process all changes (upsert/delete nodes).
     for (path, kind) in changes {
@@ -81,12 +86,14 @@ pub(super) async fn handle_changes(
                     if let Ok(content) = std::fs::read(path)
                         && let Some(result) = registry.parse(ext, &content, &file_id)
                     {
-                        for n in result.nodes {
-                            graph.add_node(n);
-                        }
-                        for (from, to, edge) in result.edges {
-                            graph.add_edge(&from, &to, edge);
-                        }
+                        let rel = relative.to_string_lossy().replace('\\', "/");
+                        call_graph::add_parse_result(
+                            graph,
+                            result,
+                            &file_id,
+                            &rel,
+                            &mut unresolved_imports,
+                        );
                     }
                 }
             }
@@ -94,6 +101,10 @@ pub(super) async fn handle_changes(
                 graph.remove_node(&file_id);
             }
         }
+    }
+
+    if !unresolved_imports.is_empty() {
+        call_graph::resolve_cross_file_imports(graph, root, &unresolved_imports);
     }
 
     if has_code {
@@ -181,8 +192,53 @@ pub(super) async fn handle_changes(
 
 /// Generate a file ID from path, matching build.rs convention.
 fn file_id_from_path(path: &Path, root: &Path) -> String {
-    let rel = path.strip_prefix(root).unwrap_or(path);
-    rel.to_string_lossy()
-        .replace(['/', '\\', '.'], "_")
-        .to_lowercase()
+    crate::graph::file_node_id(&path.strip_prefix(root).unwrap_or(path).to_string_lossy())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::graph::{EdgeKind, NodeKind};
+
+    fn file_node(rel: &str) -> Node {
+        Node {
+            id: crate::graph::file_node_id(rel),
+            label: rel.to_string(),
+            kind: NodeKind::Code,
+            source_file: Some(rel.to_string()),
+            source_location: None,
+            community: None,
+            metadata: std::collections::HashMap::new(),
+        }
+    }
+
+    /// A watch re-parse of a TS file must resolve its `jsmod:` imports into
+    /// file edges instead of dropping them.
+    #[tokio::test]
+    async fn watch_resolves_js_imports() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        std::fs::write(root.join("src/a.ts"), "import { b } from './b';\nexport const a = b;\n").unwrap();
+        std::fs::write(root.join("src/b.ts"), "export const b = 1;\n").unwrap();
+
+        let mut graph = KnowledgeGraph::new();
+        graph.upsert_node(file_node("src/a.ts"));
+        graph.upsert_node(file_node("src/b.ts"));
+        let mut registry = ParserRegistry::new();
+        let out = root.join("graph.json");
+        let changes = vec![(root.join("src/a.ts"), ChangeKind::Upsert)];
+        handle_changes(&changes, &mut graph, &mut registry, root, &out, None).await;
+
+        let has_edge = graph.edges().iter().any(|(f, t, e)| {
+            *f == "src_a_ts" && *t == "src_b_ts" && e.kind == EdgeKind::ImportsFrom
+        });
+        assert!(has_edge, "watch dropped the a.ts -> b.ts import");
+        // Symbols keep the real relative path, as in a full build.
+        assert!(graph
+            .inner()
+            .node_weights()
+            .filter(|n| n.id != "src_a_ts" && n.id.starts_with("src_a_ts"))
+            .all(|n| n.source_file.as_deref() == Some("src/a.ts")));
+    }
 }

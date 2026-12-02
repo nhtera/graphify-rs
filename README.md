@@ -158,11 +158,16 @@ Search Options:
 Path/Explain/Why/Inspect Options:
   -g, --graph-dir <DIR>  Graph data directory [default: ./graphify-out]
       --file <SUBSTR>    Only consider nodes whose source file contains SUBSTR
+      --from-file <SUBSTR>  (path, why) File filter for the first node only
+      --to-file <SUBSTR>    (path, why) File filter for the second node only
       --all              (explain) Explain every match instead of failing
 
 Names may be a node ID, a label, `Type.method`, `path/file.go::name`,
-`file.go::Type.method` or `file.go:876`. An ambiguous name exits non-zero
-and lists the candidates (label — file:line — kind — degree).
+`file.go::Type.method`, `file.rs::Type::method` or `file.go:876`. A name
+that fits none of the structured forms is looked up as a plain label
+(`host:8080`). `file:line` gives the nearest symbol at or before the line in
+each matching file. An ambiguous name exits non-zero and lists the
+candidates (label — file:line — kind — degree).
 ```
 
 ### Eval Command
@@ -185,6 +190,9 @@ Options:
   -o, --output <PATH>    Output path
       --neo4j-url <URL>  Neo4j bolt URL for direct push
 ```
+
+`export -f json` writes indented (pretty) JSON. The `graph.json` data file that
+`build`, `add`, `watch` and `lint --fix` write is compact unless `build --pretty`.
 
 ## Worked Examples
 

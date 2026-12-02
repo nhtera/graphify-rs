@@ -46,11 +46,12 @@ pub fn explain_why(
     lookup: &NodeLookup,
     from: &str,
     to: &str,
-    file: Option<&str>,
+    from_file: Option<&str>,
+    to_file: Option<&str>,
 ) -> Result<Option<WhyResult>, Ambiguous> {
     let (Some(from_idx), Some(to_idx)) = (
-        resolve_one(graph, lookup, from, file)?,
-        resolve_one(graph, lookup, to, file)?,
+        resolve_one(graph, lookup, from, from_file)?,
+        resolve_one(graph, lookup, to, to_file)?,
     ) else {
         return Ok(None);
     };

@@ -29,6 +29,25 @@ const MAX_LEVELS: usize = 32;
 const MAX_SWEEPS: usize = 64;
 /// Minimum modularity gain (in units of edge weight) for a move to count.
 const GAIN_EPSILON: f64 = 1e-10;
+/// Floor on an edge's clustering weight, so zero-confidence edges still count.
+const MIN_EDGE_WEIGHT: f64 = 0.1;
+
+/// Clustering weight of an edge: its confidence score, floored.
+pub(super) fn edge_weight(e: &crate::graph::Edge) -> f64 {
+    e.confidence_score.max(MIN_EDGE_WEIGHT)
+}
+
+/// `pos[node_index] = position of the node in node_ids` (`usize::MAX` for
+/// nodes not in the set), indexed by petgraph node index.
+pub(super) fn node_positions(graph: &KnowledgeGraph, node_ids: &[String]) -> Vec<usize> {
+    let mut pos = vec![usize::MAX; graph.inner().node_bound()];
+    for (i, id) in node_ids.iter().enumerate() {
+        if let Some(idx) = graph.get_node_index(id) {
+            pos[idx.index()] = i;
+        }
+    }
+    pos
+}
 
 /// Get node IDs sorted alphabetically for determinism.
 pub fn sorted_node_ids(graph: &KnowledgeGraph) -> Vec<String> {
@@ -40,16 +59,14 @@ pub fn sorted_node_ids(graph: &KnowledgeGraph) -> Vec<String> {
 /// Build undirected adjacency for a set of node IDs (full graph or subgraph).
 /// Edges leaving the set and self-loops are ignored. Parallel edges between
 /// the same pair (e.g. `calls` + `imports`) are summed.
-pub fn build_adjacency(graph: &KnowledgeGraph, node_ids: &[String]) -> Adjacency {
+fn build_adjacency(graph: &KnowledgeGraph, node_ids: &[String]) -> Adjacency {
     let inner = graph.inner();
-    let mut pos = vec![usize::MAX; inner.node_bound()];
-    let mut indices = Vec::with_capacity(node_ids.len());
-    for (i, id) in node_ids.iter().enumerate() {
-        if let Some(idx) = graph.get_node_index(id) {
-            pos[idx.index()] = i;
-            indices.push((i, idx));
-        }
-    }
+    let pos = node_positions(graph, node_ids);
+    let indices: Vec<(usize, petgraph::stable_graph::NodeIndex)> = node_ids
+        .iter()
+        .enumerate()
+        .filter_map(|(i, id)| Some((i, graph.get_node_index(id)?)))
+        .collect();
 
     let mut adj: Adjacency = vec![Vec::new(); node_ids.len()];
     for (si, idx) in indices {
@@ -58,7 +75,7 @@ pub fn build_adjacency(graph: &KnowledgeGraph, node_ids: &[String]) -> Adjacency
             if ti == usize::MAX || ti == si {
                 continue;
             }
-            let w = e.weight().confidence_score.max(0.1); // min weight to avoid zero
+            let w = edge_weight(e.weight());
             adj[si].push((ti, w));
             adj[ti].push((si, w));
         }
@@ -79,7 +96,7 @@ pub fn build_adjacency(graph: &KnowledgeGraph, node_ids: &[String]) -> Adjacency
 }
 
 /// Total edge weight in the graph (each undirected edge counted once).
-pub fn total_graph_weight(adj: &Adjacency) -> f64 {
+fn total_graph_weight(adj: &Adjacency) -> f64 {
     let total: f64 = adj.iter().flat_map(|neighbors| neighbors.iter().map(|(_, w)| w)).sum();
     total / 2.0
 }
@@ -111,7 +128,7 @@ impl LevelGraph {
 /// Run multilevel community detection on an adjacency list.
 /// `refine` enables the Leiden connectivity refinement.
 /// Returns a community index per node (not renumbered by size).
-pub fn multilevel(adj: Adjacency, refine: bool) -> Vec<usize> {
+fn multilevel(adj: Adjacency, refine: bool) -> Vec<usize> {
     let n0 = adj.len();
     let mut g = LevelGraph::new(adj, vec![0.0; n0]);
     let m2: f64 = g.degree.iter().sum();
@@ -291,8 +308,9 @@ fn aggregate(g: &LevelGraph, comm: &[usize], k: usize) -> LevelGraph {
     LevelGraph::new(adj, self_weight)
 }
 
-/// Modularity Q of a partition over an adjacency list.
-pub fn modularity_of(adj: &Adjacency, community: &[usize]) -> f64 {
+/// Modularity Q of a partition over an adjacency list (tests).
+#[cfg(test)]
+fn modularity_of(adj: &Adjacency, community: &[usize]) -> f64 {
     let m2: f64 = adj.iter().flat_map(|l| l.iter().map(|(_, w)| w)).sum();
     if m2 == 0.0 {
         return 0.0;
@@ -313,7 +331,7 @@ pub fn modularity_of(adj: &Adjacency, community: &[usize]) -> f64 {
 }
 
 /// Assign each isolated node its own community (0, 1, 2, ...).
-pub fn assign_isolated(node_ids: &[String]) -> CommunityMap {
+fn assign_isolated(node_ids: &[String]) -> CommunityMap {
     node_ids
         .iter()
         .enumerate()
@@ -322,7 +340,7 @@ pub fn assign_isolated(node_ids: &[String]) -> CommunityMap {
 }
 
 /// Renumber communities by size descending (largest = 0).
-pub fn renumber_by_size(node_ids: &[String], community: &[usize]) -> CommunityMap {
+fn renumber_by_size(node_ids: &[String], community: &[usize]) -> CommunityMap {
     let k = community.iter().copied().max().map_or(0, |m| m + 1);
     let mut sizes = vec![0usize; k];
     for &c in community {
